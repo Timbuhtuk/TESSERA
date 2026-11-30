@@ -3,6 +3,17 @@
     {
       "version": "next",
       "title": {
+        "ru": "Экспорт в Photoshop и улучшения библиотеки",
+        "en": "Photoshop export and library improvements"
+      },
+      "notes": {
+        "ru": "- Файл → Экспорт → Передать в Photoshop… открывает выбранный исходник или результат как PNG с прозрачностью. Если Photoshop не найден автоматически, укажите Photoshop.exe один раз. Tessera запомнит путь.\n- Карточки библиотеки показывают исходное изображение, даже когда в истории выбран результат. Миниатюры целиком помещаются в карточки во всех трёх видах, а для отсутствующих изображений используется общая заглушка.\n- Стрелка раскрытия видна у активного проекта. При переименовании дерево проектов затемняется вместе с остальной панелью.",
+        "en": "- File → Export → Send to Photoshop… opens the selected source or result as a PNG with transparency. If automatic detection fails, select Photoshop.exe once and Tessera will remember the path.\n- Library cards show the source image even when a result is selected in history. Thumbnails fit their cards in all three views, and missing thumbnails use the shared placeholder.\n- The active project's expand arrow stays visible. When renaming, the project tree dims with the rest of the pane."
+      }
+    },
+    {
+      "version": "3.1.1",
+      "title": {
         "ru": "Переход на Odradek.WpfStyles",
         "en": "Switch to Odradek.WpfStyles"
       },

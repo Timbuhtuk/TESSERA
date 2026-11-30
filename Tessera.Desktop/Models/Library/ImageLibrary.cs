@@ -53,15 +53,6 @@ public sealed class SourceEntry : INotifyPropertyChanged
     [JsonIgnore] public string RemoveDescription => Localization.Format("RemoveSourceItsResultsAppFormat", Label);
     private BitmapSource? _thumbnail;
     internal ThumbnailResource? ThumbnailFile { get; set; }
-    internal ThumbnailResource? PreviewFor(Guid? resultId)
-    {
-        if (ThumbnailFile is not { } source || resultId is not { } result) return ThumbnailFile;
-        return source with
-        {
-            Path = Path.Combine(Path.GetDirectoryName(source.Path)!, "generations", result.ToString("N"), "result.png"),
-            Fallback = source.Path
-        };
-    }
     [JsonIgnore] public BitmapSource? Thumbnail { get => ThumbnailFile?.Get() ?? _thumbnail; set => _thumbnail = value; }
     private ObservableCollection<GenerationEntry>? _generations;
     private Func<List<GenerationEntry>>? _readHistory;

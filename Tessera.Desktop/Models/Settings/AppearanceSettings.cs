@@ -22,6 +22,8 @@ public sealed class AppearanceSettings
     public int HistoryUndoDepth { get; set; } = 5;
     public string NotificationPosition { get; set; } = nameof(NotificationPlacement.TopRight);
     public string ComparisonKey { get; set; } = nameof(Key.Space);
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PhotoshopExecutablePath { get; set; }
     public Dictionary<string, string> LensKeys { get; set; } = new();
 
     internal static IReadOnlyList<(string Tool, string TitleKey, Key DefaultKey)> Lenses { get; } =

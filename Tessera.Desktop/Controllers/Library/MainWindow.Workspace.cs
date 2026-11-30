@@ -360,6 +360,7 @@ public partial class MainWindow
             {
                 var asset = _workspaceCatalog.State.Assets.Single(a => a.Id == source.Id);
                 if (_observedSources.Add(source.Id)) source.GenerationsChanged += WorkspaceHistoryChanged;
+                if (source == changedSourceImage) asset.SetThumbnail(source.ThumbnailFile, refresh: true);
                 if (source == changedSourceImage || source.HasLoadedHistory &&
                     (asset.SelectedResult != source.SelectedResultId || asset.Transparent is null && source == Editor._activeSource))
                     UpdateImageMetadata(asset, source);
@@ -393,7 +394,6 @@ public partial class MainWindow
         var image = PixelEditBuffer.DecodeFile(path);
         asset.Transparent = HasTransparency(image);
         asset.SelectedResult = selected?.Id; asset.Width = image.PixelWidth; asset.Height = image.PixelHeight;
-        asset.SetThumbnail(source.PreviewFor(selected?.Id), refresh: true);
         if (selected is not null) asset.ModifiedAt = selected.CreatedAt;
     }
 
