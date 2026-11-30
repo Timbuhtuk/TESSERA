@@ -23,7 +23,7 @@
     <Using Include="Tessera.WpfStyles.Controls.ColorArea" Alias="ColorArea" />
     <Using Include="Tessera.Core.Workflows" />
     <InternalsVisibleTo Include="Tessera.RegressionTests" />
-    <PackageReference Include="Tessera.WpfStyles" Version="0.3.0" />
+    <PackageReference Include="Odradek.WpfStyles" Version="0.3.0" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Tessera.Models\Tessera.Models.csproj" />

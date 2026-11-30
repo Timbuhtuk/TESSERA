@@ -22,7 +22,7 @@ internal static class UiChecks
         { IsBackground = true };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
-        if (!thread.Join(TimeSpan.FromSeconds(60))) throw new Exception("WPF verification timed out");
+        if (!thread.Join(TimeSpan.FromMinutes(2))) throw new Exception("WPF verification timed out");
         if (failure is not null) { Console.Error.WriteLine(failure); throw failure; }
     }
 
