@@ -46,7 +46,7 @@ The [architecture guide](ARCHITECTURE.md) defines ownership and dependency direc
 - `Tessera.Desktop`: WPF views, UI controllers and workspace state. `Views`, `Controllers` and `Models` separate rendering, action orchestration and stored state.
 - `Tessera.Cli`: [command-line interface](CLI.md) to the same core services.
 - `Tessera.Aseprite.Tests`, `Tessera.RegressionTests` and `Tessera.Cli.Tests`: format, algorithm, desktop and CLI checks.
-- `Tessera.WpfStyles` 0.3.0: restored from NuGet.org. If your cache contains the older local build with the same version, restore into a fresh package cache. Font licenses remain in `Tessera.Desktop/Assets/Fonts`.
+- `Odradek.WpfStyles` 0.3.0: restored from NuGet.org. The assembly and XAML resources still use the name `Tessera.WpfStyles`. Font licenses remain in `Tessera.Desktop/Assets/Fonts`.
 - `plugins/tessera`: [local ChatGPT plugin and skill](CHATGPT.md); `.agents/plugins/marketplace.json` registers the repository marketplace.
 - `artifacts`: ignored local builds, test output and archives.
 

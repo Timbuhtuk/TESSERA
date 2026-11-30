@@ -3,6 +3,17 @@
     {
       "version": "next",
       "title": {
+        "ru": "Переход на Odradek.WpfStyles",
+        "en": "Switch to Odradek.WpfStyles"
+      },
+      "notes": {
+        "ru": "- При сборке Tessera из исходников пакет оформления теперь загружается из NuGet под именем Odradek.WpfStyles 0.3.0.",
+        "en": "- When building Tessera from source, NuGet now restores the styling package as Odradek.WpfStyles 0.3.0."
+      }
+    },
+    {
+      "version": "3.1.0",
+      "title": {
         "ru": "Новая иконка и уведомления",
         "en": "New icon and notifications"
       },
