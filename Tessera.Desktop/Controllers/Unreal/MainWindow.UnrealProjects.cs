@@ -199,7 +199,7 @@ public partial class MainWindow
             LibraryJson.WriteFile(preview, output => encoder.Save(output));
             _library.Resources.Invalidate(job.Export);
             _library.Resources.Invalidate(preview);
-            SetUnrealThumbnail(asset, refresh: true);
+            if (!materialized) SetUnrealThumbnail(asset, refresh: true);
             _unrealPreviewRevisions[asset.Id] = revision;
         }
         if (saved)
@@ -228,7 +228,7 @@ public partial class MainWindow
         asset.Width = source.Width;
         asset.Height = source.Height;
         asset.Transparent = HasTransparency(image);
-        asset.SetThumbnail(source.PreviewFor(source.SelectedResultId), refresh: true);
+        asset.SetThumbnail(source.ThumbnailFile, refresh: true);
         if (existing is null) _sources.Add(source);
         if (ReferenceEquals(Editor._activeSource, source))
         {
@@ -389,6 +389,7 @@ public partial class MainWindow
             if (added) _sources.Add(source);
             catalog.SyncImages([source]);
             var asset = catalog.State.Assets.Single(a => a.Id == id);
+            if (!added) asset.SetThumbnail(source.ThumbnailFile, refresh: true);
             if (asset.Unreal is null)
             {
                 string suffix = "_" + kind.ToString().ToLowerInvariant();

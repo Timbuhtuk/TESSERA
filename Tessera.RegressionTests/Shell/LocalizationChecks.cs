@@ -46,15 +46,22 @@ internal static class LocalizationChecks
         File.WriteAllText(settingsPath, "{\"Theme\":\"Light\"}");
         Require(AppearanceSettings.Load(settingsPath).Language == "ru", "Previous settings must default to Russian");
         Require(AppearanceSettings.Load(settingsPath).ComparisonPreviewKey == Key.Space, "Previous settings must use Space for comparison");
+        Require(AppearanceSettings.Load(settingsPath).PhotoshopExecutablePath is null, "Previous settings must have no saved Photoshop path");
         File.WriteAllText(settingsPath, "{\"Theme\":\"Dark\",\"Language\":\"unknown\"}");
         Require(AppearanceSettings.Load(settingsPath).Language == "ru", "Unknown languages must fall back to Russian");
         new AppearanceSettings { Theme = TesseraTheme.Dark, Language = "en", ComparisonKey = nameof(Key.F7) }.Save(settingsPath);
         var catalog = new WorkspaceCatalog(root); var project = catalog.CreateProject("Русское название");
         var folder = catalog.CreateFolder(project.Id, null, "Фоны");
+        string photoshopDirectory = Path.Combine(root, "Photoshop в другой папке");
+        Directory.CreateDirectory(photoshopDirectory);
+        string photoshop = Path.Combine(photoshopDirectory, "Photoshop.exe");
+        File.WriteAllBytes(photoshop, []);
         var window = new MainWindow(root) { ShowActivated = false };
         try
         {
             window.EnableWorkspacePrototype(); window.Show(); Pump();
+            WindowTestAccess.Invoke(window, "RememberPhotoshopExecutable", BindingFlags.Instance | BindingFlags.NonPublic, [photoshop]);
+            Require(AppearanceSettings.Load(settingsPath).PhotoshopExecutablePath == photoshop, "The selected Photoshop path was not saved");
             Require(Localization.Language == "en", "Saved language was not loaded on startup");
             Require(Localization.Text("Settings") == "Settings", "English key did not resolve through the English catalog");
             CheckMenu(Get<Menu>(window, "mainMenu").Items);
@@ -96,6 +103,12 @@ internal static class LocalizationChecks
         try
         {
             reopened.EnableWorkspacePrototype(); reopened.Show(); Pump();
+            var photoshopPath = reopened._appearanceSettings.PhotoshopExecutablePath;
+            Require(photoshopPath == photoshop && PhotoshopApplication.FindExecutable(photoshopPath) == photoshop,
+                "The saved Photoshop path was not preferred after reopening");
+            File.Delete(photoshop);
+            Require(PhotoshopApplication.FindExecutable(photoshopPath) == PhotoshopApplication.FindExecutable(),
+                "A missing saved Photoshop path prevented automatic discovery");
             Require(Localization.Text("Settings") == "Настройки", "English key did not resolve through the Russian catalog");
             Require(Localization.StoredText("RESULT · 48 × 32 · previous settings") == "РЕЗУЛЬТАТ · 48 × 32 · предыдущие настройки",
                 "Existing English history captions are not translated");

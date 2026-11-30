@@ -13,6 +13,7 @@ public partial class MainWindow
     private MenuItem fileMenu = null!, viewMenu = null!, moreMenu = null!;
 
     private MenuItem openMenuItem = null!, saveMenuItem = null!, saveAllMenuItem = null!, saveDocumentMenuItem = null!, exportMenu = null!;
+    private MenuItem sendToPhotoshopMenuItem = null!;
 
     private MenuItem importAsepriteMenuItem = null!;
 
@@ -61,6 +62,11 @@ public partial class MainWindow
         saveDocumentMenuItem = AddNavigation(fileMenu, "saveDocumentMenuItem", Localization.Text("SaveDocument"), SaveNavigationDocumentAsync, "Ctrl+S");
         exportMenu = NavigationItem("exportMenu", Localization.Text("Export")); fileMenu.Items.Add(exportMenu);
         saveMenuItem = AddNavigation(exportMenu, "saveMenuItem", Localization.Text("PNGAction"), ExportNavigationAsync);
+        sendToPhotoshopMenuItem = AddNavigation(exportMenu, "sendToPhotoshopMenuItem", Localization.Text("SendToPhotoshopAction"), () =>
+        {
+            SendToPhotoshop();
+            return Task.CompletedTask;
+        });
         saveAllMenuItem = AddNavigation(exportMenu, "saveAllMenuItem", Localization.Text("AllResultsAsPNGAction"), () => { Editor.History.SaveAllImages(this, new()); return Task.CompletedTask; });
         AddNavigation(exportMenu, "exportIcoMenuItem", Localization.Text("ICOAction"), () => NavigationImageActionAsync("ico"));
         macrosMenuItem = AddTool(fileMenu, "macrosMenuItem", Localization.Text("MacrosAction"), "macros");
@@ -217,6 +223,8 @@ public partial class MainWindow
         saveMenuItem.Header = animation && asepriteWorkspace.IncludeMetadata ? Localization.Text("PNGJSONActionHeading") : ico ? Localization.Text("ICOAction") : Localization.Text("PNGAction");
         saveMenuItem.IsEnabled = !busy && (_workspaceReady ? canExport : image && Editor._downscaledResult is not null && !Editor.Preview.ContourPreviewVisible);
         saveMenuItem.InputGestureText = image && !_workspaceReady ? "Ctrl+S" : "";
+        sendToPhotoshopMenuItem.IsEnabled = image && saveMenuItem.IsEnabled;
+        sendToPhotoshopMenuItem.Visibility = image ? Visibility.Visible : Visibility.Collapsed;
         saveAllMenuItem.IsEnabled = !busy && image && Editor._activeSource?.Generations.Count > 0;
         saveAllMenuItem.Visibility = image ? Visibility.Visible : Visibility.Collapsed;
         ((MenuItem)FindName("exportIcoMenuItem")).Visibility = image ? Visibility.Visible : Visibility.Collapsed;

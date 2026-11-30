@@ -8,6 +8,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Tessera.Desktop;
 using Color = System.Drawing.Color;
+using ImageFrame = Tessera.WpfStyles.Controls.ImageFrame;
 using Point = System.Windows.Point;
 
 namespace Tessera.RegressionTests;
@@ -56,6 +57,7 @@ internal static class WorkspaceChecks
         var last = images.SaveGeneration(source, result, null, new GenerationEntry { Operation = "Палитра", ParentGenerationId = first.Id }); source.Generations.Add(last); source.SelectedGeneration = last;
         var catalog = new WorkspaceCatalog(libraryRoot); catalog.SyncImages([source]);
         var asset = catalog.State.Assets.Single(); asset.Transparent = true; asset.Width = 32; asset.Height = 32; asset.SelectedResult = last.Id;
+        Require(asset.Thumbnail is { PixelWidth: 32, PixelHeight: 32 }, "The catalog preview should use the source image with a result selected");
         Require(catalog.Query("unassigned", null, null, "grass", 1, "32", "32", 1).Count == 1, "Standalone asset and combined filters");
         var projectA = catalog.CreateProject("Игра A"); var projectB = catalog.CreateProject("Игра B");
         var forest = catalog.CreateFolder(projectA.Id, null, "Окружение"); var grass = catalog.CreateFolder(projectA.Id, forest.Id, "Лес");
@@ -66,6 +68,7 @@ internal static class WorkspaceChecks
         Require(catalog.Query("project", projectB.Id, null, "grass", 0, "", "", 0).Single().Id == asset.Id, "Shared asset visible in both projects");
         MustFail(() => catalog.Link(asset.Id, projectB.Id, grass.Id)); MustFail(() => catalog.MoveFolder(forest.Id, grass.Id));
         var clone = catalog.CopyForProject(asset.Id, projectB.Id, images);
+        Require(clone.Thumbnail is { PixelWidth: 32, PixelHeight: 32 }, "The copied asset preview should use its source image");
         Require(catalog.State.Links.Single(l => l.ProjectId == projectA.Id).AssetId == asset.Id && catalog.State.Links.Single(l => l.ProjectId == projectB.Id).AssetId == clone.Id, "Copy replaces current project membership only");
         var clonedSource = images.Load().Single(s => s.Id == clone.Id);
         Require(clonedSource.Generations.Count == 2 && clonedSource.Generations.All(g => source.Generations.All(old => old.Id != g.Id)), "Copy owns independent history IDs");
@@ -103,6 +106,16 @@ internal static class WorkspaceChecks
             var list = Get<ListBox>(browser, "assetList");
             Require(browser.FindName("scopeInput") is null && list.Items.Cast<WorkspaceAsset>().Single().Id == asset.Id,
                 "A saved whole-library scope must open in the selected folder tree");
+            var tree = Get<TreeView>(browser, "projectTree");
+            var projectNode = tree.Items.OfType<TreeViewItem>().Single(node => node.Tag is WorkspaceProject project && project.Id == projectA.Id);
+            projectNode.IsSelected = true;
+            Pump();
+            var expander = (ToggleButton)projectNode.Template.FindName("Expander", projectNode);
+            var arrow = (System.Windows.Shapes.Path)expander.Template.FindName("Arrow", expander);
+            Require(projectNode.IsSelected && arrow.IsVisible &&
+                arrow.Stroke is SolidColorBrush stroke && projectNode.Foreground is SolidColorBrush titleBrush &&
+                browser.FindResource("Ts.Text") is SolidColorBrush panelText && stroke.Color == panelText.Color && stroke.Color != titleBrush.Color,
+                "The selected project arrow did not contrast with the panel background");
             browser.Navigate("all");
             Wait(window.ImportWorkspaceFilesAsync([second]));
             Require(window.Workspace!.State.Assets.Count == 5, "Existing library and imported standalone files appear together");
@@ -119,11 +132,34 @@ internal static class WorkspaceChecks
             Get<TextBox>(browser, "searchInput").Text = "grass"; Pump(); Require(list.Items.Count == 1, "UI search filters asset names");
             var selected = (WorkspaceAsset)list.Items[0];
             list.SelectedItem = selected;
+            var thumbnail = window._sources.Single(entry => entry.Id == selected.Id).ThumbnailFile;
             foreach (string viewButton in new[] { "assetViewSmallTiles", "assetViewList", "assetViewTiles" })
             {
                 Get<RadioButton>(browser, viewButton).IsChecked = true;
                 Pump();
                 var card = (ListBoxItem)list.ItemContainerGenerator.ContainerFromItem(selected);
+                var viewport = Descendants<Border>(card).Single(border => border.Name == "PreviewViewport");
+                var image = Descendants<System.Windows.Controls.Image>(viewport).Single();
+                Require(image.Stretch == Stretch.Uniform && image.IsVisible && !Descendants<ImageFrame>(viewport).Any() &&
+                    image.Source is BitmapSource { PixelWidth: 32, PixelHeight: 32 },
+                    "The library card did not display the source preview in " + viewButton);
+                Rect imageBounds = image.TransformToAncestor(viewport).TransformBounds(new Rect(image.RenderSize));
+                Require(imageBounds.Width > 0 && imageBounds.Height > 0 && new Rect(viewport.RenderSize).Contains(imageBounds),
+                    $"The library card cropped the preview in {viewButton}: image {imageBounds}, viewport {viewport.RenderSize}");
+                selected.SetThumbnail(null);
+                try
+                {
+                    Pump();
+                    var placeholder = Descendants<ImageFrame>(viewport).Single();
+                    Rect placeholderBounds = placeholder.TransformToAncestor(viewport).TransformBounds(new Rect(placeholder.RenderSize));
+                    Require(placeholder.Source is null && Descendants<Canvas>(placeholder).Single().IsVisible &&
+                        placeholderBounds.Width > 0 && placeholderBounds.Height > 0 && new Rect(viewport.RenderSize).Contains(placeholderBounds),
+                        "The shared image placeholder did not fit in " + viewButton);
+                }
+                finally { selected.SetThumbnail(thumbnail); }
+                Pump();
+                Require(!Descendants<ImageFrame>(viewport).Any() && Descendants<System.Windows.Controls.Image>(viewport).Single().IsVisible,
+                    "The library card did not restore its preview in " + viewButton);
                 Require(!ReferenceEquals(card.ContextMenu, list.ContextMenu) &&
                     card.ContextMenu.Items.OfType<MenuItem>().Where(item => item.Visibility == Visibility.Visible)
                         .Select(item => (string)item.Tag).SequenceEqual(["open", "rename", "material-maps", "link", "move", "copy", "unlink", "delete"]),
@@ -265,6 +301,7 @@ internal static class WorkspaceChecks
             Get<Button>(window, "scaleOnlyButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             WaitUntil(() => !(bool)WindowTestAccess.GetField(window, "_processing", BindingFlags.NonPublic | BindingFlags.Instance)!);
             Require(source.Id == asset.Id && images.Load().Single(s => s.Id == asset.Id).Generations.Count == 3, "Docked action adds persistent shared history");
+            Require(selected.Thumbnail is { PixelWidth: 32, PixelHeight: 32 }, "Processing replaced the library source preview");
             window.Width = 1440; Pump(); Capture(window, Path.Combine(root, "workspace-editor.png"));
             var editedSource = (SourceEntry)WindowTestAccess.GetField(window, "_activeSource", BindingFlags.Instance | BindingFlags.NonPublic)!;
             Require(window.ProcessingBasis == 1 && sources.SelectedItem is null &&
@@ -462,12 +499,27 @@ internal static class WorkspaceChecks
     private static void VerifyRenameDialog(WorkspaceBrowser browser, Action open, string currentName, string name, Key close)
     {
         var grid = Get<Grid>(browser, "browserGrid");
+        var tree = Get<TreeView>(browser, "projectTree");
         int previousCount = grid.Children.Count;
         string? initial = null;
+        bool treeWasDisabled = false;
+        string? treeBackgroundMismatch = null;
         browser.Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
         {
             if (grid.Children.Count == previousCount) return;
             var overlay = (Grid)grid.Children[previousCount];
+            grid.UpdateLayout();
+            var treeOrigin = tree.TranslatePoint(new Point(), grid);
+            var rendered = new RenderTargetBitmap((int)Math.Ceiling(grid.ActualWidth), (int)Math.Ceiling(grid.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+            rendered.Render(grid);
+            int x = (int)treeOrigin.X + 4;
+            var treePixel = new byte[4];
+            var panePixel = new byte[4];
+            rendered.CopyPixels(new Int32Rect(x, (int)(treeOrigin.Y + tree.ActualHeight) - 12, 1, 1), treePixel, 4, 0);
+            rendered.CopyPixels(new Int32Rect(x, (int)treeOrigin.Y - 4, 1, 1), panePixel, 4, 0);
+            treeWasDisabled = !tree.IsEnabled;
+            if (!treePixel.SequenceEqual(panePixel))
+                treeBackgroundMismatch = $"Tree pixel {Convert.ToHexString(treePixel)} differs from panel pixel {Convert.ToHexString(panePixel)}";
             var panel = (StackPanel)((Border)overlay.Children[0]).Child;
             var input = ((StackPanel)panel.Children[1]).Children.OfType<TextBox>().Single();
             initial = input.Text;
@@ -477,6 +529,8 @@ internal static class WorkspaceChecks
         }));
         open(); Pump();
         Require(initial == currentName, "Rename dialog did not open with the current name");
+        Require(treeWasDisabled && tree.IsEnabled, "Rename did not block the project tree only while the dialog was open");
+        Require(treeBackgroundMismatch is null, "Rename changed the project tree background. " + treeBackgroundMismatch);
     }
 
     private static void Capture(Window window, string path)

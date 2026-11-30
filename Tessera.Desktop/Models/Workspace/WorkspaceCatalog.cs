@@ -211,7 +211,7 @@ public sealed partial class WorkspaceCatalog
                 asset.Width = result?.Width ?? source.Width;
                 asset.Height = result?.Height ?? source.Height;
             }
-            asset.SetThumbnail(source.PreviewFor(source.SelectedResultId));
+            asset.SetThumbnail(source.ThumbnailFile);
         }
     }
 
@@ -347,7 +347,7 @@ public sealed partial class WorkspaceCatalog
             source.SelectedGeneration = source.Generations.FirstOrDefault(g => g.Id == original.SelectedResult) ?? source.SelectedGeneration;
             var cloned = images.Clone(source, copy.Id, copy.Name);
             copy.ImageExtension = Path.GetExtension(source.OriginalPath);
-            copy.SetThumbnail(cloned.PreviewFor(cloned.SelectedResultId));
+            copy.SetThumbnail(cloned.ThumbnailFile);
             copy.SelectedResult = cloned.SelectedGeneration?.Id;
         }
         else

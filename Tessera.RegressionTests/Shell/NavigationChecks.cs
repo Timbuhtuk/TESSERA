@@ -76,6 +76,12 @@ internal static class NavigationChecks
                 Require(!libraryMenu.IsVisible && file.Items.OfType<MenuItem>().SequenceEqual([
                     Get<MenuItem>("openMenuItem"), Get<MenuItem>("importAsepriteMenuItem"), Get<MenuItem>("saveDocumentMenuItem"), Get<MenuItem>("exportMenu"), Get<MenuItem>("macrosMenuItem")]),
                     "The editor File menu has the wrong commands");
+                var export = Get<MenuItem>("exportMenu");
+                var photoshop = Get<MenuItem>("sendToPhotoshopMenuItem");
+                Require(export.Items.IndexOf(photoshop) == export.Items.IndexOf(Get<MenuItem>("saveMenuItem")) + 1 &&
+                    photoshop.Visibility == Visibility.Visible && photoshop.IsEnabled &&
+                    Equals(photoshop.Header, language == "en" ? "Send to Photoshop…" : "Передать в Photoshop…"),
+                    "The Photoshop command is missing from the image export menu");
                 string[] groupHeaders = language == "en" ? ["Size and grid", "Color", "Filters and background", "Materials and atlases"]
                     : ["Размер и сетка", "Цвет", "Фильтры и фон", "Материалы и атласы"];
                 Require(menu.Items.OfType<MenuItem>().SequenceEqual(fullMenu) &&

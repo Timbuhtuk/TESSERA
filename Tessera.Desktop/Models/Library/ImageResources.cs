@@ -3,10 +3,9 @@ using System.Windows.Media.Imaging;
 
 namespace Tessera.Desktop;
 
-internal readonly record struct ThumbnailResource(ImageResources Cache, string Path, int Width = 112, int Height = 112, string? Fallback = null)
+internal readonly record struct ThumbnailResource(ImageResources Cache, string Path, int Width = 112, int Height = 112)
 {
-    public BitmapSource? Get() => Cache.Get(Path, Width, Height) ??
-        (Fallback is { } path ? Cache.Get(path, Width, Height) : null);
+    public BitmapSource? Get() => Cache.Get(Path, Width, Height);
 }
 
 internal sealed class ImageResources
