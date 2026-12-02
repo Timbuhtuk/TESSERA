@@ -46,7 +46,8 @@ public partial class MainWindow
         var colorToolsMenu = NavigationItem("colorToolsMenu", Localization.Text("Color"));
         var filtersToolsMenu = NavigationItem("filtersToolsMenu", Localization.Text("FiltersAndBackground"));
         var materialsToolsMenu = NavigationItem("materialsToolsMenu", Localization.Text("MaterialsAndAtlases"));
-        _toolMenus = [sizeToolsMenu, colorToolsMenu, filtersToolsMenu, materialsToolsMenu];
+        var experimentalToolsMenu = NavigationItem("experimentalToolsMenu", Localization.Text("Experimental"));
+        _toolMenus = [sizeToolsMenu, colorToolsMenu, filtersToolsMenu, materialsToolsMenu, experimentalToolsMenu];
         viewMenu = NavigationItem("viewMenu", Localization.Text("ViewMenu"));
         moreMenu = NavigationItem("moreMenu", Localization.Text("MoreMenu"));
         mainMenu.Items.Add(fileMenu);
@@ -93,6 +94,7 @@ public partial class MainWindow
         AddNavigation(materialsToolsMenu, "materialMapsMenuItem", Localization.Text("HeightNormalAOMapsAction"), OpenMaterialMapsAsync);
         AddNavigation(materialsToolsMenu, "rebuildMaterialMapsMenuItem", Localization.Text("RebuildMapsFromTheCurrentVersionAction"), RebuildMaterialMapsAsync);
         AddTool(materialsToolsMenu, "inspectTilesMenuItem", Localization.Text("TileAtlasAction"), TileAtlasPage.ToolKey);
+        AddTool(experimentalToolsMenu, "silhouetteVolumeMenuItem", Localization.Text("SilhouetteVolumeTitle"), SilhouetteVolumeTool.ToolKey);
         foreach (var menu in _toolMenus) _imageCommands.AddRange(NavigationDescendants(menu));
         _imageCommands.Add(macrosMenuItem);
         _imageCommands.Add((MenuItem)FindName("exportIcoMenuItem"));
@@ -233,6 +235,7 @@ public partial class MainWindow
         { fileLabel.Text = asset.Name; fileLabel.ToolTip = asset.Kind == EWorkspaceAssetKind.Image ? Editor._activeSource?.OriginalPath : _workspaceCatalog?.ContentPath(asset); }
         else { fileLabel.Text = ""; fileLabel.ToolTip = null; }
         Editor.UpdateAtlasView();
+        Editor.Silhouette.RefreshBasis();
         UpdateNavigationChecks();
     }
 

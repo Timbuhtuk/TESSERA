@@ -56,7 +56,7 @@ internal static class NavigationChecks
                 var file = Get<MenuItem>("fileMenu");
                 var view = Get<MenuItem>("viewMenu");
                 var more = Get<MenuItem>("moreMenu");
-                var groups = new[] { "sizeToolsMenu", "colorToolsMenu", "filtersToolsMenu", "materialsToolsMenu" }.Select(Get<MenuItem>).ToArray();
+                var groups = new[] { "sizeToolsMenu", "colorToolsMenu", "filtersToolsMenu", "materialsToolsMenu", "experimentalToolsMenu" }.Select(Get<MenuItem>).ToArray();
                 MenuItem[] overflow = [.. groups, view];
                 MenuItem[] fullMenu = [file, .. overflow];
                 Require(menu.Visibility == Visibility.Collapsed && menu.DesiredSize.Width == 0 && libraryMenu.IsVisible &&
@@ -82,8 +82,8 @@ internal static class NavigationChecks
                     photoshop.Visibility == Visibility.Visible && photoshop.IsEnabled &&
                     Equals(photoshop.Header, language == "en" ? "Send to Photoshop…" : "Передать в Photoshop…"),
                     "The Photoshop command is missing from the image export menu");
-                string[] groupHeaders = language == "en" ? ["Size and grid", "Color", "Filters and background", "Materials and atlases"]
-                    : ["Размер и сетка", "Цвет", "Фильтры и фон", "Материалы и атласы"];
+                string[] groupHeaders = language == "en" ? ["Size and grid", "Color", "Filters and background", "Materials and atlases", "Experimental"]
+                    : ["Размер и сетка", "Цвет", "Фильтры и фон", "Материалы и атласы", "Экспериментальное"];
                 Require(menu.Items.OfType<MenuItem>().SequenceEqual(fullMenu) &&
                     groups.Select(group => group.Header.ToString()).SequenceEqual(groupHeaders),
                     "Tools categories are incomplete or out of order");
@@ -92,7 +92,8 @@ internal static class NavigationChecks
                     ("sizeToolsMenu", new[] { "sizeMenuItem", "gridMenuItem", "finalistMenuItem" }),
                     ("colorToolsMenu", new[] { "colorMenuItem", "smoothingMenuItem", "channelMenuItem", "infoMenuItem" }),
                     ("filtersToolsMenu", new[] { "monochromeMenuItem", "sharpenMenuItem", "asciiMenuItem", "removeBackgroundMenuItem" }),
-                    ("materialsToolsMenu", new[] { "materialMapsMenuItem", "rebuildMaterialMapsMenuItem", "inspectTilesMenuItem" })
+                    ("materialsToolsMenu", new[] { "materialMapsMenuItem", "rebuildMaterialMapsMenuItem", "inspectTilesMenuItem" }),
+                    ("experimentalToolsMenu", new[] { "silhouetteVolumeMenuItem" })
                 })
                     Require(Get<MenuItem>(group).Items.Count == commands.Length &&
                         commands.All(name => Get<MenuItem>(group).Items.Contains(Get<MenuItem>(name))), "Tools category lost a command: " + group);

@@ -15,6 +15,7 @@ internal sealed partial class EditorToolDock
     private TabControl? _workspaceTabs;
 
     private readonly Dictionary<string, DockedTool> _dockedTools = [];
+    private static bool IsDockOnly(string key) => key is TileAtlasPage.ToolKey or SilhouetteVolumeTool.ToolKey;
 
     internal void OpenDefaultSizeTool()
         => DockTool("size", Localization.Text("Size"), [_editor.sizeToolGroup, _editor.frameToolGroup, _editor.pixelToolGroup]);
@@ -130,7 +131,7 @@ internal sealed partial class EditorToolDock
         var grip = new TextBlock { Text = "⋮⋮", VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.SizeAll,
             ToolTip = Localization.Text("DragToolOutOfTheDock") };
         Grid.SetColumn(grip, 0); header.Children.Add(grip);
-        if (key == TileAtlasPage.ToolKey) grip.Visibility = Visibility.Collapsed;
+        if (IsDockOnly(key)) grip.Visibility = Visibility.Collapsed;
         string tabTitle = key switch { "size" => Localization.Text("Size"), "finalists" => "TCR", _ => title };
         header.ToolTip = title;
         var label = new TextBlock { Text = tabTitle, VerticalAlignment = VerticalAlignment.Center,
@@ -189,6 +190,7 @@ internal sealed partial class EditorToolDock
         _editor.Preview.CropToolActive = key == "size";
         _editor.Preview.UpdateCropPreview();
         _editor.Preview.SetActiveLivePreviewTool(key);
+        _editor.Silhouette.SetActive(key == SilhouetteVolumeTool.ToolKey);
         if (key == "info") _editor.Info.RefreshInfo();
     }
 

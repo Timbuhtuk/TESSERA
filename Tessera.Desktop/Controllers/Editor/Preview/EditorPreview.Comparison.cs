@@ -55,6 +55,7 @@ internal sealed partial class EditorPreview
             if (value)
             {
                 _editor.Dock.CloseDockedTool(TileAtlasPage.ToolKey);
+                _editor.Dock.CloseDockedTool(SilhouetteVolumeTool.ToolKey);
                 foreach (var lens in AppearanceSettings.Lenses) CloseLens(lens.Tool);
             }
             _alternativePreview = value;

@@ -66,6 +66,7 @@ internal sealed partial class EditorToolDock
             "gridLens" => (450, [_editor.Preview.GridLensGroup]),
             "tileHeatmapLens" => (560, [_editor.Preview.TileHeatmapLensGroup]),
             TileAtlasPage.ToolKey => (620, [_editor.Atlas.SettingsGroup]),
+            SilhouetteVolumeTool.ToolKey => (560, [_editor.Silhouette.SettingsGroup]),
             _ => throw new ArgumentOutOfRangeException(nameof(key))
         };
         _toolDefinitions.Add(key, new ToolDefinition(title, tool.Height, tool.Groups));
@@ -83,7 +84,7 @@ internal sealed partial class EditorToolDock
     private void OpenEditorToolCore(string key, string title, double height, GroupBox[] groups,
         bool forceFloating = false, bool centerFloating = true)
     {
-        if (key == TileAtlasPage.ToolKey)
+        if (IsDockOnly(key))
         {
             if (!_editor.ImageEditorVisible || Host.WorkspaceBusy) return;
             if (_editor.Preview.AlternativePreview) _editor.Preview.AlternativePreview = false;
@@ -190,7 +191,7 @@ internal sealed partial class EditorToolDock
 
     private void FloatDockedTool(string key, bool center)
     {
-        if (key == TileAtlasPage.ToolKey || !_dockedTools.ContainsKey(key) || !_toolDefinitions.TryGetValue(key, out var definition)) return;
+        if (IsDockOnly(key) || !_dockedTools.ContainsKey(key) || !_toolDefinitions.TryGetValue(key, out var definition)) return;
         CloseDockedTool(key, transfer: true);
         OpenEditorToolCore(key, definition.Title, definition.Height, definition.Groups, forceFloating: true, centerFloating: center);
     }
