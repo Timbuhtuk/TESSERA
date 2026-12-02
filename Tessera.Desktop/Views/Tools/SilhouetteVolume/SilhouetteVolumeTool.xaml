@@ -1,0 +1,77 @@
+<UserControl x:Class="Tessera.Desktop.SilhouetteVolumeTool" x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:Tessera.Desktop">
+    <Grid x:Name="toolParts">
+        <Border x:Name="previewStage" Visibility="Collapsed"
+                Focusable="True" Cursor="Hand" ClipToBounds="True" IsManipulationEnabled="True"
+                AutomationProperties.Name="{local:Translate SilhouetteVolumePreviewName}" ToolTip="{local:Translate SilhouetteVolumeOrbitHint}"
+                KeyDown="StageKeyDown" MouseLeftButtonDown="StageMouseDown" MouseMove="StageMouseMove"
+                MouseLeftButtonUp="StageMouseUp" LostMouseCapture="StageLostMouseCapture" MouseWheel="StageMouseWheel"
+                ManipulationStarting="StageManipulationStarting" ManipulationDelta="StageManipulationDelta">
+            <Grid>
+                <Image x:Name="previewImage" Stretch="Uniform" RenderOptions.BitmapScalingMode="NearestNeighbor" IsHitTestVisible="False"/>
+                <Border BorderBrush="{DynamicResource Ts.Text}" BorderThickness="3" IsHitTestVisible="False"/>
+                <Border Background="{DynamicResource Ts.Text}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="3" Padding="9,5" IsHitTestVisible="False">
+                    <TextBlock Text="{local:Translate Preview}" Foreground="{DynamicResource Ts.Canvas}" FontSize="12" FontWeight="SemiBold"/>
+                </Border>
+                <Border x:Name="statusPanel" Background="{DynamicResource Ts.Panel}" BorderBrush="{DynamicResource Ts.Border}" BorderThickness="1"
+                        HorizontalAlignment="Center" VerticalAlignment="Center" Padding="12" Margin="16" Visibility="Collapsed" IsHitTestVisible="False">
+                    <StackPanel>
+                        <ProgressBar x:Name="previewProgress" Width="140" Height="4" IsIndeterminate="True" Visibility="Collapsed" Margin="0,0,0,8"/>
+                        <TextBlock x:Name="statusText" HorizontalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource Ts.TextSecondary}"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Border>
+        <GroupBox x:Name="settingsGroup" Header="{local:Translate SilhouetteVolumeTitle}">
+            <StackPanel>
+                <TextBlock x:Name="sourceLabel" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                <TextBlock Text="{local:Translate SilhouetteVolumeMaskHint}" TextWrapping="Wrap" Foreground="{DynamicResource Ts.TextSecondary}" Margin="0,0,0,10"/>
+                <StackPanel x:Name="maskControls" IsEnabled="False">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Click="ColorClicked" AutomationProperties.Name="{local:Translate Color}">
+                            <StackPanel Orientation="Horizontal">
+                                <Border x:Name="colorSwatch" Width="14" Height="14" BorderThickness="1" Margin="0,0,6,0"
+                                    BorderBrush="{DynamicResource Ts.BorderStrong}"/>
+                                <TextBlock x:Name="colorLabel"/>
+                            </StackPanel>
+                        </Button>
+                        <TextBlock Text="{local:Translate Color}" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <DockPanel Margin="0,10,0,4">
+                        <TextBlock x:Name="depthLabel" DockPanel.Dock="Right" Text="100%"/>
+                        <TextBlock Text="{local:Translate SilhouetteVolumeDepth}"/>
+                    </DockPanel>
+                    <Slider x:Name="depthInput" Minimum="10" Maximum="135" Value="100" TickFrequency="1" IsSnapToTickEnabled="True"
+                            ValueChanged="SettingsChanged" AutomationProperties.Name="{local:Translate SilhouetteVolumeDepth}"/>
+                    <DockPanel Margin="0,10,0,4">
+                        <TextBlock x:Name="zoomLabel" DockPanel.Dock="Right" Text="100%"/>
+                        <TextBlock Text="{local:Translate Scale}"/>
+                    </DockPanel>
+                    <Slider x:Name="zoomInput" Minimum="25" Maximum="400" Value="100" ValueChanged="SettingsChanged"
+                            AutomationProperties.Name="{local:Translate Scale}"/>
+                    <DockPanel Margin="0,10,0,4">
+                        <TextBlock x:Name="viewLabel" DockPanel.Dock="Right" Text="{local:Translate SilhouetteVolumeAngled}"
+                               Foreground="{DynamicResource Ts.TextSecondary}"/>
+                        <TextBlock Text="{local:Translate SilhouetteVolumeViews}"/>
+                    </DockPanel>
+                    <WrapPanel>
+                        <Button x:Name="frontButton" Tag="Front" Content="{local:Translate SilhouetteVolumeFront}" Click="ViewClicked" Margin="0,0,5,5"/>
+                        <Button x:Name="sideButton" Tag="Side" Content="{local:Translate SilhouetteVolumeSide}" Click="ViewClicked" Margin="0,0,5,5"/>
+                        <Button x:Name="topButton" Tag="Top" Content="{local:Translate SilhouetteVolumeTop}" Click="ViewClicked" Margin="0,0,5,5"/>
+                        <Button x:Name="resetButton" Content="{local:Translate Reset}" Click="ResetClicked" Margin="0,0,0,5"/>
+                    </WrapPanel>
+                    <TextBlock Text="{local:Translate SilhouetteVolumeSurface}" Margin="0,8,0,4"/>
+                    <ComboBox x:Name="surfaceInput" SelectedIndex="0" SelectionChanged="SurfaceChanged" AutomationProperties.Name="{local:Translate SilhouetteVolumeSurface}">
+                        <ComboBoxItem Content="{local:Translate SilhouetteVolumeAuto}"/>
+                        <ComboBoxItem Content="{local:Translate SilhouetteVolumeSmooth}"/>
+                        <ComboBoxItem Content="{local:Translate SilhouetteVolumeFlat}"/>
+                    </ComboBox>
+                    <TextBlock x:Name="outputLabel" Margin="0,8,0,0" Foreground="{DynamicResource Ts.TextSecondary}"/>
+                    <Button x:Name="createButton" Margin="0,10,0,0" Content="{local:Translate CreateResult}"
+                            Style="{DynamicResource PrimaryButton}" Click="CreateClicked" IsEnabled="False"/>
+                </StackPanel>
+            </StackPanel>
+        </GroupBox>
+    </Grid>
+</UserControl>

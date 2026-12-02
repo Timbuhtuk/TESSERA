@@ -3,6 +3,17 @@
     {
       "version": "next",
       "title": {
+        "ru": "Объём из силуэта",
+        "en": "Volume from silhouette"
+      },
+      "notes": {
+        "ru": "- В редакторе откройте «Экспериментальное → Объём из силуэта». Выберите исходник или результат с непрозрачной чёрно-белой маской. Чёрный задаёт фигуру, белый — фон.\n- Настройте ракурс, глубину, цвет и поверхность в предпросмотре. Нажмите «Создать результат», чтобы сохранить текущий ракурс в истории и экспортировать его как PNG с прозрачным фоном.",
+        "en": "- In the editor, open Experimental → Volume from silhouette. Select a source image or result with an opaque black-and-white mask. Black defines the shape and white defines the background.\n- Adjust the angle, depth, color, and surface in the preview. Choose Create result to save the current view in history and export it as a PNG with a transparent background."
+      }
+    },
+    {
+      "version": "3.2.0",
+      "title": {
         "ru": "Экспорт в Photoshop и улучшения библиотеки",
         "en": "Photoshop export and library improvements"
       },

@@ -16,6 +16,7 @@ public partial class ImageEditorPage : Page
     internal EditorTools Tools { get; }
     internal EditorToolDock Dock { get; }
     internal EditorInfoTool Info { get; }
+    internal SilhouetteVolumeTool Silhouette { get; private set; } = null!;
 
     public int PreviewZoom { get => Preview.PreviewZoom; set => Preview.PreviewZoom = value; }
     public int PreviewBackground { get => Preview.PreviewBackground; set => Preview.PreviewBackground = value; }
@@ -44,6 +45,7 @@ public partial class ImageEditorPage : Page
         Preview.InitializeGridLens();
         Preview.InitializeTileHeatmapLens();
         InitializeAtlas();
+        Silhouette = new SilhouetteVolumeTool(this);
         Dock.InitializeEditorDock();
     }
 
@@ -82,6 +84,7 @@ public partial class ImageEditorPage : Page
         Dock.CloseEditorTools();
         ReleaseImageEditor();
         Atlas.Release();
+        Silhouette.Release();
     }
 
     internal string? _selectedFilePath;
