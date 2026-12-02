@@ -41,7 +41,10 @@ internal static class NavigationChecks
             var project = catalog.CreateProject("Проект A"); var second = catalog.CreateProject("Проект B");
             var leaf = catalog.CreateFolder(project.Id, null, "Папка");
             catalog.Link(source.Id, project.Id, leaf.Id); catalog.Link(source.Id, second.Id, null);
-            var window = new MainWindow(folder) { Width = 1220, Height = 880, ShowActivated = false };
+            const int wideWidth = 1440;
+            var window = new MainWindow(folder) { Width = wideWidth, Height = 880, ShowActivated = false };
+            double minimumWidth = window.MinWidth;
+            window.MinWidth = wideWidth;
             try
             {
                 window.EnableWorkspacePrototype(); window.Show(); Pump();
@@ -72,7 +75,8 @@ internal static class NavigationChecks
                 Require(editorFrame.IsVisible && !libraryFrame.IsVisible && window.Editor.FindName("sourcePreview") is PixelPreview &&
                     window.FindName("sourcePreview") is null, "The image editor did not activate in its own namescope");
                 Require(groups.All(group => group.IsVisible && group.IsEnabled) &&
-                    Get<MenuItem>("saveMenuItem").IsEnabled && Get<TextBlock>("fileLabel").Text == source.Label, "Tools navigation state is incomplete");
+                    Get<MenuItem>("saveMenuItem").IsEnabled && Get<TextBlock>("fileLabel").Text == source.Label,
+                    $"Tools navigation state is incomplete at width {window.ActualWidth:F0}");
                 Require(!libraryMenu.IsVisible && file.Items.OfType<MenuItem>().SequenceEqual([
                     Get<MenuItem>("openMenuItem"), Get<MenuItem>("importAsepriteMenuItem"), Get<MenuItem>("saveDocumentMenuItem"), Get<MenuItem>("exportMenu"), Get<MenuItem>("macrosMenuItem")]),
                     "The editor File menu has the wrong commands");
@@ -145,12 +149,13 @@ internal static class NavigationChecks
                 var popup = (Popup)file.Template.FindName("PART_Popup", file);
                 Require(popup.IsOpen && ((Border)popup.Child).Background is SolidColorBrush fill && fill.Color == ((SolidColorBrush)window.FindResource("Ts.Raised")).Color, "Menu did not use the current theme");
                 file.IsSubmenuOpen = false;
-                NavigationTest.Click(window, "sizeMenuItem"); Pump(); Capture("1220");
-                foreach (int width in new[] { 560, 900, 1220 })
+                NavigationTest.Click(window, "sizeMenuItem"); Pump(); Capture(wideWidth.ToString());
+                foreach (int width in new[] { 560, 900, wideWidth })
                 {
+                    window.MinWidth = width == wideWidth ? wideWidth : minimumWidth;
                     window.Width = width; Pump();
                     bool compact = menu.Items.Contains(more);
-                    Require((width != 560 || compact) && (width != 1220 || !compact) &&
+                    Require((width != 560 || compact) && (width != wideWidth || !compact) &&
                         menu.Items.OfType<MenuItem>().SequenceEqual(compact ? [file, more] : fullMenu), "Wrong overflow layout at " + width);
                     Require(more.Items.OfType<MenuItem>().SequenceEqual(compact ? overflow : []), "Overflow duplicated or lost sections");
                     var right = menu.TranslatePoint(new System.Windows.Point(menu.ActualWidth, 0), window);
@@ -169,6 +174,7 @@ internal static class NavigationChecks
                     }
                     Capture(width.ToString());
                 }
+                window.MinWidth = minimumWidth;
                 window.Width = 560;
                 double normalFontSize = menu.FontSize;
                 menu.FontSize = 28; Pump();
@@ -183,7 +189,7 @@ internal static class NavigationChecks
                 Require(window.Browser.Visibility == Visibility.Visible && window.Workspace.State.ProjectId == project.Id && window.Workspace.State.FolderId == leaf.Id, "Brand navigation lost the project/folder");
                 Require(menu.Visibility == Visibility.Collapsed && libraryMenu.IsVisible && !Get<MenuItem>("moreMenu").IsSubmenuOpen,
                     "Returning to the library did not switch from the compact editor menu");
-                menu.FontSize = normalFontSize; window.Width = 1220; Pump();
+                menu.FontSize = normalFontSize; window.MinWidth = wideWidth; window.Width = wideWidth; Pump();
                 window.OpenWorkspaceAssetAsync(window.Workspace.State.Assets.Single(a => a.Id == source.Id)).GetAwaiter().GetResult(); Pump();
                 Require(menu.Items.OfType<MenuItem>().Where(item => item.IsVisible).SequenceEqual(fullMenu),
                     "Reopening the editor did not restore the full menu after resizing the library");

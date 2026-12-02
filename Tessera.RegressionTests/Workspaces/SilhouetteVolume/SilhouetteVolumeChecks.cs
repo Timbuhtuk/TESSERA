@@ -76,7 +76,10 @@ internal static class SilhouetteVolumeChecks
         asset.SelectedResult = source.Generations.Single().Id;
         catalog.Save();
 
-        var main = new MainWindow(libraryPath) { Width = 1220, Height = 880, ShowActivated = false };
+        const int wideWidth = 1440;
+        var main = new MainWindow(libraryPath) { Width = wideWidth, Height = 880, ShowActivated = false };
+        double minimumWidth = main.MinWidth;
+        main.MinWidth = wideWidth;
         try
         {
             main.EnableWorkspacePrototype();
@@ -133,6 +136,7 @@ internal static class SilhouetteVolumeChecks
             active = main.Editor._activeSource!;
             parent = active.Generations.Single();
             main.Editor.generationStrip.SelectedItem = parent;
+            main.MinWidth = minimumWidth;
             main.Width = 560;
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             var more = (MenuItem)main.FindControl("moreMenu")!;
@@ -143,7 +147,8 @@ internal static class SilhouetteVolumeChecks
             tool.ApplyColor(System.Windows.Media.Color.FromRgb(0x35, 0x6f, 0xe0));
             Click(Get<Button>("frontButton"));
             await WaitForAsync(() => preview.Source is BitmapSource && create.IsEnabled, "The changed render settings did not complete.");
-            main.Width = 1220;
+            main.MinWidth = wideWidth;
+            main.Width = wideWidth;
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             Capture(main, Path.Combine(folder, "editor-preview.png"));
             Click(create);
@@ -153,7 +158,8 @@ internal static class SilhouetteVolumeChecks
                 result.PreservesTransparency && result.Width == 48 && result.Height == 72 && main.CanSaveImage,
                 "The saved render did not inherit the selected history parent or normal export.");
             string path = main._library.ResultPath(active, result);
-            using var bitmap = new Bitmap(path);
+            using var resultPng = File.OpenRead(path);
+            using var bitmap = new Bitmap(resultPng);
             var middle = bitmap.GetPixel(bitmap.Width / 2, bitmap.Height / 2);
             Require(bitmap.GetPixel(0, 0).A == 0 && middle.A == 255 && middle.B > middle.R,
                 "The saved PNG did not preserve the rendered color and transparency.");
