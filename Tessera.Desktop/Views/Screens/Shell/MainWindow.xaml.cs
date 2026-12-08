@@ -60,6 +60,7 @@ public partial class MainWindow : Window
             _library.Resources.Clear();
         };
         InitializeLibrary(selectLatest: !startInWorkspace);
+        InitializeClipboardImport();
         Editor.InitializeLiveTools();
         InitializeHome();
         InitializeIcons();

@@ -43,7 +43,8 @@ internal static class SilhouetteVolumeChecks
         string libraryPath = Path.Combine(folder, "library");
         string sourcePath = Path.Combine(folder, "rectangle.png");
         string blankPath = Path.Combine(folder, "white.png");
-        string invalidPath = Path.Combine(folder, "gray-background.png");
+        string grayscalePath = Path.Combine(folder, "grayscale.png");
+        string invalidPath = Path.Combine(folder, "colored.png");
         using (var mask = new Bitmap(72, 48))
         {
             using var draw = Graphics.FromImage(mask);
@@ -52,7 +53,13 @@ internal static class SilhouetteVolumeChecks
             mask.Save(sourcePath, System.Drawing.Imaging.ImageFormat.Png);
             draw.Clear(Color.White);
             mask.Save(blankPath, System.Drawing.Imaging.ImageFormat.Png);
-            draw.Clear(Color.LightGray);
+            draw.Clear(Color.White);
+            using var dark = new SolidBrush(Color.FromArgb(64, 64, 64));
+            using var light = new SolidBrush(Color.FromArgb(192, 192, 192));
+            draw.FillRectangle(dark, 12, 8, 48, 16);
+            draw.FillRectangle(light, 12, 24, 48, 16);
+            mask.Save(grayscalePath, System.Drawing.Imaging.ImageFormat.Png);
+            draw.Clear(Color.Bisque);
             draw.FillRectangle(Brushes.Black, 12, 8, 48, 32);
             mask.Save(invalidPath, System.Drawing.Imaging.ImageFormat.Png);
         }
@@ -60,7 +67,8 @@ internal static class SilhouetteVolumeChecks
         var library = new ImageLibrary(libraryPath);
         var source = library.Import(sourcePath, []);
         var blank = library.Import(blankPath, [source]);
-        var invalid = library.Import(invalidPath, [source, blank]);
+        var grayscale = library.Import(grayscalePath, [source, blank]);
+        var invalid = library.Import(invalidPath, [source, blank, grayscale]);
         using (var resultImage = new Bitmap(48, 72))
         {
             using var draw = Graphics.FromImage(resultImage);
@@ -69,9 +77,10 @@ internal static class SilhouetteVolumeChecks
             source.Generations.Add(library.SaveGeneration(source, resultImage, null, new GenerationEntry()));
         }
         var catalog = new WorkspaceCatalog(libraryPath);
-        catalog.SyncImages([source, blank, invalid]);
+        catalog.SyncImages([source, blank, grayscale, invalid]);
         var asset = catalog.State.Assets.Single(a => a.Id == source.Id);
         var blankAsset = catalog.State.Assets.Single(a => a.Id == blank.Id);
+        var grayscaleAsset = catalog.State.Assets.Single(a => a.Id == grayscale.Id);
         var invalidAsset = catalog.State.Assets.Single(a => a.Id == invalid.Id);
         asset.SelectedResult = source.Generations.Single().Id;
         catalog.Save();
@@ -120,9 +129,19 @@ internal static class SilhouetteVolumeChecks
             await WaitForAsync(() => preview.Source is BitmapSource { PixelWidth: 72, PixelHeight: 48 } && create.IsEnabled, "Changing the editor selection did not load the source.");
             Require(!ReferenceEquals(resultPreview, preview.Source) && caption.Text == active.Label, "The source preview is stale.");
 
+            var sourceFront = preview.Source;
+            Click(Get<Button>("sideButton"));
+            await WaitForAsync(() => preview.Source is BitmapSource && !ReferenceEquals(preview.Source, sourceFront), "The side view did not render.");
+            var binarySide = (BitmapSource)preview.Source;
+            await main.OpenWorkspaceAssetAsync(grayscaleAsset);
+            NavigationTest.Click(main, "silhouetteVolumeMenuItem");
+            Click(Get<Button>("sideButton"));
+            await WaitForAsync(() => preview.Source is BitmapSource side && create.IsEnabled && SamePixels(binarySide, side),
+                "The grayscale mask did not render the same side view as its binary silhouette.");
+
             await main.OpenWorkspaceAssetAsync(invalidAsset);
             NavigationTest.Click(main, "silhouetteVolumeMenuItem");
-            await WaitForAsync(() => status.Text == Localization.Text("SilhouetteVolumeInvalidMask"), "A gray background was accepted as a black-and-white mask.");
+            await WaitForAsync(() => status.Text == Localization.Text("SilhouetteVolumeInvalidMask"), "A colored image was accepted as a grayscale mask.");
             Require(preview.Source is null && !surface.IsEnabled && !create.IsEnabled, "An invalid mask enabled the tool or reused a previous frame.");
             Capture(main, Path.Combine(folder, "rejected-mask.png"));
             Click(create);
@@ -177,26 +196,63 @@ internal static class SilhouetteVolumeChecks
 
     private static void VerifyInputMasks()
     {
-        Require(SilhouetteMask.TryFromBlackAndWhiteBgra32([255, 255, 255, 255], 1, 1, out var white) && white.IsEmpty,
+        Require(SilhouetteMask.TryFromGrayscaleBgra32([255, 255, 255, 255], 1, 1, out var white) && white.IsEmpty,
             "An all-white mask was not recognized as empty.");
-        Require(SilhouetteMask.TryFromBlackAndWhiteBgra32([0, 0, 0, 255], 1, 1, out var black) && !black.IsEmpty,
+        Require(SilhouetteMask.TryFromGrayscaleBgra32([0, 0, 0, 255], 1, 1, out var black) && !black.IsEmpty,
             "An opaque black pixel did not become foreground.");
-        Require(SilhouetteMask.TryFromBlackAndWhiteBgra32([0, 0, 0, 255, 255, 255, 255, 255], 2, 1, out var mixed) && !mixed.IsEmpty,
+        Require(SilhouetteMask.TryFromGrayscaleBgra32([0, 0, 0, 255, 255, 255, 255, 255], 2, 1, out var mixed) && !mixed.IsEmpty,
             "A black-and-white mask could not be loaded.");
-        Require(!SilhouetteMask.TryFromBlackAndWhiteBgra32([0, 0, 0, 255, 254, 254, 254, 255], 2, 1, out _),
-            "A nearly white gray pixel was accepted.");
-        Require(!SilhouetteMask.TryFromBlackAndWhiteBgra32([255, 0, 0, 255], 1, 1, out _),
+        Require(SilhouetteMask.TryFromGrayscaleBgra32([254, 254, 254, 255], 1, 1, out var light) && !light.IsEmpty,
+            "A light gray foreground pixel was discarded.");
+        Require(!SilhouetteMask.TryFromGrayscaleBgra32([255, 0, 0, 255], 1, 1, out _),
             "A colored pixel was accepted.");
-        Require(!SilhouetteMask.TryFromBlackAndWhiteBgra32([0, 0, 0, 0], 1, 1, out _) &&
-            !SilhouetteMask.TryFromBlackAndWhiteBgra32([255, 255, 255, 254], 1, 1, out _),
+        Require(!SilhouetteMask.TryFromGrayscaleBgra32([0, 0, 0, 0], 1, 1, out _) &&
+            !SilhouetteMask.TryFromGrayscaleBgra32([255, 255, 255, 254], 1, 1, out _),
             "Transparent or partial-alpha pixels were accepted.");
 
         int width = SilhouetteMask.MaximumSize * 2;
         var whiteStrip = new byte[width * 4];
         Array.Fill(whiteStrip, (byte)255);
         whiteStrip[0] = 254;
-        Require(!SilhouetteMask.TryFromBlackAndWhiteBgra32(whiteStrip, width, 1, out _),
+        Require(!SilhouetteMask.TryFromGrayscaleBgra32(whiteStrip, width, 1, out _),
             "An invalid pixel at a coordinate skipped by resampling was accepted.");
+
+        const int size = 16;
+        var pixels = new byte[size * size * 4];
+        var binaryPixels = new byte[pixels.Length];
+        Array.Fill(pixels, (byte)255);
+        Array.Fill(binaryPixels, (byte)255);
+        for (int y = 2; y < 14; y++)
+        for (int x = 2; x < 14; x++)
+        {
+            int offset = (y * size + x) * 4;
+            byte gray = y < 8 ? (byte)64 : (byte)192;
+            pixels[offset] = pixels[offset + 1] = pixels[offset + 2] = gray;
+            binaryPixels[offset] = binaryPixels[offset + 1] = binaryPixels[offset + 2] = 0;
+        }
+        if (!SilhouetteMask.TryFromGrayscaleBgra32(pixels, size, size, out var grayMask) ||
+            !SilhouetteMask.TryFromGrayscaleBgra32(binaryPixels, size, size, out var binaryMask))
+            throw new InvalidOperationException("The silhouette fixtures were rejected.");
+        foreach (var mode in Enum.GetValues<ESilhouetteSurface>())
+        {
+            var grayPart = SilhouetteModel.Build(grayMask, mode).Parts.Single();
+            var binaryPart = SilhouetteModel.Build(binaryMask, mode).Parts.Single();
+            Require(grayPart.Method == binaryPart.Method && grayPart.Vertices.SequenceEqual(binaryPart.Vertices) &&
+                grayPart.Normals.SequenceEqual(binaryPart.Normals) && grayPart.Triangles.SequenceEqual(binaryPart.Triangles),
+                "The foreground shades changed the mesh for the same contour.");
+        }
+    }
+
+    private static bool SamePixels(BitmapSource first, BitmapSource second)
+    {
+        if (first.PixelWidth != second.PixelWidth || first.PixelHeight != second.PixelHeight || first.Format != second.Format)
+            return false;
+        int stride = first.PixelWidth * 4;
+        var left = new byte[stride * first.PixelHeight];
+        var right = new byte[left.Length];
+        first.CopyPixels(left, stride, 0);
+        second.CopyPixels(right, stride, 0);
+        return left.AsSpan().SequenceEqual(right);
     }
 
     private static void Click(Button button) =>

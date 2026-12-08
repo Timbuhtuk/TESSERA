@@ -45,7 +45,7 @@ public sealed class SilhouetteMask
     internal byte[] Pixels { get; }
     public bool IsEmpty => !Pixels.AsSpan().Contains((byte)1);
 
-    public static bool TryFromBlackAndWhiteBgra32(ReadOnlySpan<byte> pixels, int width, int height,
+    public static bool TryFromGrayscaleBgra32(ReadOnlySpan<byte> pixels, int width, int height,
         [NotNullWhen(true)] out SilhouetteMask? mask, CancellationToken token = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
@@ -54,7 +54,7 @@ public sealed class SilhouetteMask
             throw new ArgumentException("Expected a complete BGRA32 image.", nameof(pixels));
 
         mask = null;
-        // Validate the full input so resampling cannot hide gray, colored, or transparent pixels.
+        // Validate the full input so resampling cannot hide colored or transparent pixels.
         int stride = width * 4;
         for (int y = 0; y < height; y++)
         {
@@ -63,7 +63,8 @@ public sealed class SilhouetteMask
             for (int offset = row; offset < row + stride; offset += 4)
             {
                 uint color = BinaryPrimitives.ReadUInt32LittleEndian(pixels[offset..]);
-                if (color is not (0xFF000000 or 0xFFFFFFFF)) return false;
+                uint gray = color & 0xFF;
+                if (color != (0xFF000000u | gray * 0x010101u)) return false;
             }
         }
 
@@ -78,7 +79,8 @@ public sealed class SilhouetteMask
             for (int x = 0; x < targetWidth; x++)
             {
                 int sx = (int)((x + .5) * width / targetWidth);
-                if (pixels[sy * stride + sx * 4] == 0) foreground[y * targetWidth + x] = 1;
+                byte gray = pixels[sy * stride + sx * 4];
+                if (gray != 255) foreground[y * targetWidth + x] = 1;
             }
         }
         mask = new(targetWidth, targetHeight, foreground);

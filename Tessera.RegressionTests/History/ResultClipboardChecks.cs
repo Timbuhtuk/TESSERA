@@ -53,12 +53,12 @@ internal static class ResultClipboardChecks
                 Require(png.Read(signature, 0, signature.Length) == signature.Length &&
                     signature.SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }), "Clipboard PNG signature is invalid");
             }
-            using (var decoded = (Bitmap)Call(null, "ReadClipboardImage", data)!)
+            using (var decoded = ClipboardImage.Read(data)!)
                 Require(decoded.GetPixel(0, 0).ToArgb() == image.GetPixel(0, 0).ToArgb(),
                     $"Clipboard PNG lost alpha or pixel colors: {decoded.GetPixel(0, 0).ToArgb():X8} != {image.GetPixel(0, 0).ToArgb():X8}");
             var bitmapOnly = new DataObject();
             bitmapOnly.SetImage(PixelPreview.ToBitmapSource(image));
-            using (var decoded = (Bitmap)Call(null, "ReadClipboardImage", bitmapOnly)!)
+            using (var decoded = ClipboardImage.Read(bitmapOnly)!)
                 Require(decoded.GetPixel(1, 0).ToArgb() == image.GetPixel(1, 0).ToArgb(),
                     "Pasting a regular clipboard bitmap lost an opaque pixel");
 
@@ -79,6 +79,72 @@ internal static class ResultClipboardChecks
             Require(source.Generations.Count == 1, "Undo did not remove the pasted branch");
         }
         finally { window.Close(); Pump(); }
+
+        VerifySourcePaste(Path.Combine(folder, "workspace-library"), path, image);
+    }
+
+    private static void VerifySourcePaste(string libraryPath, string imagePath, Bitmap image)
+    {
+        var window = new MainWindow(libraryPath, startInWorkspace: true)
+            { Opacity = 0, ShowInTaskbar = false, ShowActivated = false };
+        try
+        {
+            window.EnableWorkspacePrototype();
+            var catalog = window.Workspace!;
+            var project = catalog.CreateProject("Clipboard project");
+            var folder = catalog.CreateFolder(project.Id, null, "Clipboard folder");
+            catalog.State.View = "project";
+            catalog.State.ProjectId = project.Id;
+            catalog.State.FolderId = folder.Id;
+            window.Browser!.Refresh();
+            window.Show();
+            Pump();
+
+            var libraryList = (ListBox)window.Browser.FindName("assetList");
+            Require(window.InputBindings.OfType<KeyBinding>().Any(b => b.Key == Key.V &&
+                b.Modifiers == ModifierKeys.Control && b.Command == ApplicationCommands.Paste),
+                "The main window has no Ctrl+V binding");
+            Require(ApplicationCommands.Paste.CanExecute(null, libraryList), "Paste does not route from the library");
+
+            var png = (DataObject)Call(null, "CreateResultClipboardData", image)!;
+            Wait(window.PasteImageAsync(png));
+            var source = window._sources.Single();
+            Require(window.Editor.ImageEditorVisible && ReferenceEquals(window.Editor._activeSource, source) &&
+                source.Generations.Count == 0, "Clipboard image did not open as a new source");
+            Require(catalog.State.Links.Any(link => link.AssetId == source.Id && link.ProjectId == project.Id &&
+                link.FolderId == folder.Id), "Clipboard source was not linked to the active project folder");
+            var reloaded = new ImageLibrary(libraryPath).LoadHeaders().Single();
+            Require(reloaded.Id == source.Id && File.Exists(reloaded.OriginalPath), "Clipboard source did not persist");
+            using (var saved = ImageLibrary.ReadBitmap(reloaded.OriginalPath))
+                Require(saved.GetPixel(0, 0).ToArgb() == image.GetPixel(0, 0).ToArgb(), "Clipboard source lost PNG alpha");
+
+            Require(ApplicationCommands.Paste.CanExecute(null, window.Editor.sourcePreview), "Paste does not route from the editor");
+            Wait(window.PasteImageAsync(new DataObject(DataFormats.UnicodeText, "no image")));
+            Require(window._sources.Count == 1 && window.Editor._activeSource == source, "Text was accepted as an image");
+
+            var bitmapOnly = new DataObject();
+            bitmapOnly.SetImage(PixelPreview.ToBitmapSource(image));
+            Wait(window.PasteImageAsync(bitmapOnly));
+            Require(window._sources.Count == 2 && window.Editor._activeSource == window._sources[^1],
+                "A regular clipboard bitmap did not open in the editor");
+
+            Wait(window.PasteImageAsync(new DataObject(DataFormats.FileDrop, new[] { imagePath })));
+            Require(window._sources.Count == 3 && window.Editor._activeSource?.OriginalPath == imagePath &&
+                source.Generations.Count == 0, "Clipboard file did not open as a separate source");
+        }
+        finally { window.Close(); Pump(); }
+    }
+
+    private static void Wait(Task task)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (!task.IsCompleted && DateTime.UtcNow < deadline)
+        {
+            Pump();
+            Thread.Sleep(5);
+        }
+        Require(task.IsCompleted, "Clipboard paste did not complete");
+        task.GetAwaiter().GetResult();
     }
 
     private static object? Call(MainWindow? window, string name, params object?[] args)

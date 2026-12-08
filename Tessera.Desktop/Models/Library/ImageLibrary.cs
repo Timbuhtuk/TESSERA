@@ -295,6 +295,19 @@ public sealed partial class ImageLibrary(string directory)
     public SourceEntry Import(string path, IEnumerable<SourceEntry> existing)
         => ImportImage(path, existing, new SourceEntry());
 
+    internal SourceEntry ImportClipboardImage(Bitmap image, string name)
+    {
+        var source = new SourceEntry { DisplayName = name };
+        source.OriginalPath = SourcePath(source);
+        try { return SaveSourceImage(source, image); }
+        catch
+        {
+            try { RemoveSource(source); }
+            catch (Exception ex) when (IsFileError(ex)) { }
+            throw;
+        }
+    }
+
     public SourceEntry ImportGeneration(SourceEntry parent, GenerationEntry generation, IEnumerable<SourceEntry> existing)
     {
         if (!parent.Generations.Contains(generation)) throw new ArgumentException(Localization.Text("ResultDoesNotBelongThisSource"));
@@ -318,10 +331,20 @@ public sealed partial class ImageLibrary(string directory)
         using var bitmap = new Bitmap(stream);
         source.OriginalPath = original;
         source.Fingerprint = fingerprint;
+        return SaveSourceImage(source, bitmap);
+    }
+
+    private SourceEntry SaveSourceImage(SourceEntry source, Bitmap bitmap)
+    {
         source.Width = bitmap.Width;
         source.Height = bitmap.Height;
         Directory.CreateDirectory(SourceDirectory(source));
         SavePng(bitmap, SourcePath(source));
+        if (source.Fingerprint.Length == 0)
+        {
+            using var stream = File.OpenRead(SourcePath(source));
+            source.Fingerprint = Convert.ToHexString(SHA256.HashData(stream));
+        }
         _ = source.Generations;
         AttachSource(source);
         WriteRecord(Path.Combine(SourceDirectory(source), "source.json"), source);

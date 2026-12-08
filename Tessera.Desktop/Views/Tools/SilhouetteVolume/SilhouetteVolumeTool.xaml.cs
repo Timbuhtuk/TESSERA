@@ -143,7 +143,7 @@ internal partial class SilhouetteVolumeTool : UserControl
         int stride = checked(source.PixelWidth * 4);
         var pixels = new byte[checked(stride * source.PixelHeight)];
         source.CopyPixels(pixels, stride, 0);
-        SilhouetteMask.TryFromBlackAndWhiteBgra32(pixels, source.PixelWidth, source.PixelHeight, out var mask, token);
+        SilhouetteMask.TryFromGrayscaleBgra32(pixels, source.PixelWidth, source.PixelHeight, out var mask, token);
         return mask;
     }
 

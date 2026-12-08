@@ -164,7 +164,7 @@ if (args.Contains("--sharpen") || args.Contains("--ui")) SharpenChecks.Run(Check
 if (args.Contains("--palette-dock") || args.Contains("--ui")) Check("Combined palette and movable tool dock", ToolDockPaletteChecks.Run);
 if (args.Contains("--result-icons") || args.Contains("--ui")) Check("Result tree SVG icons and generic fallback", ResultIconChecks.Run);
 if (args.Contains("--ascii-preview") || args.Contains("--ui")) Check("ASCII live preview and diagonal result card", AsciiPreviewChecks.Run);
-if (args.Contains("--clipboard") || args.Contains("--ui")) Check("Result PNG clipboard and independent history branch", ResultClipboardChecks.Run);
+if (args.Contains("--clipboard") || args.Contains("--ui")) Check("Image clipboard import and independent history branch", ResultClipboardChecks.Run);
 if (args.Contains("--workspace")) Check("Workspace catalog, projects, shared assets, copies and WPF", WorkspaceChecks.Run);
 if (args.Contains("--aseprite-ui")) Check("Aseprite batch workspace and PNG exports", () =>
 {
