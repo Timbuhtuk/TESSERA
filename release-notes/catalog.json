@@ -3,6 +3,17 @@
     {
       "version": "next",
       "title": {
+        "ru": "Вставка изображений и серые маски",
+        "en": "Image paste and grayscale masks"
+      },
+      "notes": {
+        "ru": "- Нажмите Ctrl+V в библиотеке или редакторе, чтобы открыть скриншот, PNG с прозрачностью или скопированный файл как новый исходник. Если выбрана папка проекта, Tessera добавит изображение туда. В истории результатов Ctrl+V добавляет отдельную ветку.\n- «Объём из силуэта» принимает непрозрачные маски в оттенках серого. Белый задаёт фон, чёрные и серые пиксели образуют фигуру, а толщина рассчитывается по её контуру.",
+        "en": "- Press Ctrl+V in the library or editor to open a screenshot, transparent PNG, or copied image file as a new source. If a project folder is selected, Tessera adds the image there. In result history, Ctrl+V adds a separate branch.\n- Volume from silhouette accepts opaque grayscale masks. White defines the background, black and gray pixels define the shape, and thickness is calculated from its outline."
+      }
+    },
+    {
+      "version": "3.3.0",
+      "title": {
         "ru": "Объём из силуэта",
         "en": "Volume from silhouette"
       },

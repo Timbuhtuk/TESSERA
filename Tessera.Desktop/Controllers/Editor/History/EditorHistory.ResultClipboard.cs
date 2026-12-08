@@ -38,7 +38,7 @@ internal sealed partial class EditorHistory
         if (_editor._processing || _editor._activeSource is not { } source) return;
         try
         {
-            using var image = ReadClipboardImage(data);
+            using var image = ClipboardImage.Read(data);
             if (image is null)
             {
                 Host.Notify(Localization.Text("ClipboardHasNoImage"), NotificationKind.Warning);
@@ -71,38 +71,5 @@ internal sealed partial class EditorHistory
         data.SetData("PNG", new MemoryStream(png.ToArray()), false);
         data.SetImage(frame);
         return data;
-    }
-
-    private static Bitmap? ReadClipboardImage(IDataObject? data)
-    {
-        if (data is null) return null;
-        if (data.GetDataPresent("PNG", false))
-        {
-            object? raw = data.GetData("PNG", false);
-            using var png = new MemoryStream();
-            if (raw is Stream stream)
-            {
-                if (stream.CanSeek) stream.Position = 0;
-                stream.CopyTo(png);
-            }
-            else if (raw is byte[] bytes) png.Write(bytes);
-            if (png.Length > 0)
-            {
-                png.Position = 0;
-                using var decoded = new Bitmap(png);
-                return (Bitmap)decoded.Clone();
-            }
-        }
-        if (data.GetData(DataFormats.Bitmap) is BitmapSource bitmap)
-        {
-            var encoder = new PngBitmapEncoder();
-            encoder.Frames.Add(BitmapFrame.Create(bitmap));
-            using var png = new MemoryStream();
-            encoder.Save(png); png.Position = 0;
-            using var decoded = new Bitmap(png);
-            return (Bitmap)decoded.Clone();
-        }
-        if (data.GetData(DataFormats.Bitmap) is Bitmap drawing) return (Bitmap)drawing.Clone();
-        return null;
     }
 }
