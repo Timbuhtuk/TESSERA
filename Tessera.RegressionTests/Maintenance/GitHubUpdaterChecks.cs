@@ -10,6 +10,8 @@ public static class GitHubUpdaterChecks
 {
     public static void Run(Action<string, Action> check)
     {
+        check("Only 3.4.1 removes legacy Tessera downloads and leaves unrelated files intact", CheckLegacyCache);
+        check("New updates clean up their own installer after it exits and recover stale downloads", CheckUpdateCache);
         check("Renamed single-file Tessera can update while development builds cannot", () =>
         {
             Require(GitHubUpdater.CanInstallFrom(@"C:\Apps\Tessera (1).exe", "", "Tessera"), "Renamed release was rejected");
@@ -135,6 +137,80 @@ public static class GitHubUpdaterChecks
             }
             catch (InvalidDataException) { }
         });
+    }
+
+    private static void CheckLegacyCache()
+    {
+        var root = Directory.CreateTempSubdirectory("TesseraUpdater-");
+        try
+        {
+            string folder = Path.Combine(root.FullName, "Updates");
+            string running = Path.Combine(folder, $"Tessera-v3.4.1-{Guid.NewGuid():N}.exe");
+            var patch = new Version(3, 4, 1, 0);
+            UpdateCache.CleanAsync(folder, patch, running, null).GetAwaiter().GetResult();
+            Require(!Directory.Exists(folder), "Cleanup created a missing cache");
+
+            Directory.CreateDirectory(folder);
+            string old = CachedExe(folder, "1.0.12");
+            string previous = CachedExe(folder, "3.4.0");
+            string locked = CachedExe(folder, "2.34.1");
+            string future = CachedExe(folder, "3.5.0");
+            string nested = CachedExe(Directory.CreateDirectory(Path.Combine(folder, "Other")).FullName, "2.0.0");
+            string custom = Path.Combine(folder, "Tessera-v2.0.0-saved.exe");
+            string unrelated = Path.Combine(folder, $"Tessera-v2.0.0-{Guid.NewGuid():N}.exe");
+            File.Copy(old, running);
+            File.Copy(old, custom);
+            File.WriteAllText(unrelated, "Not a Tessera executable");
+            File.SetLastWriteTimeUtc(unrelated, DateTime.UtcNow.AddDays(-2));
+
+            UpdateCache.CleanAsync(folder, new Version(3, 4, 2), running, null).GetAwaiter().GetResult();
+            Require(File.Exists(old) && File.Exists(previous), "A later version ran the legacy migration");
+            using (File.Open(locked, FileMode.Open, FileAccess.Read, FileShare.None))
+                UpdateCache.CleanAsync(folder, patch, running, null).GetAwaiter().GetResult();
+            Require(!File.Exists(old) && !File.Exists(previous), "Legacy updates survived 3.4.1");
+            Require(File.Exists(locked), "A locked update was removed");
+            UpdateCache.CleanAsync(folder, patch, running, null).GetAwaiter().GetResult();
+            Require(!File.Exists(locked), "3.4.1 did not retry the locked legacy update on restart");
+            foreach (string path in new[] { running, future, nested, custom, unrelated })
+                Require(File.Exists(path), $"Cleanup removed a protected file: {path}");
+        }
+        finally { root.Delete(true); }
+    }
+
+    private static void CheckUpdateCache()
+    {
+        var root = Directory.CreateTempSubdirectory("TesseraUpdater-");
+        try
+        {
+            string folder = root.FullName;
+            string running = Path.Combine(folder, "Tessera.exe");
+            string stale = CachedExe(folder, "3.4.1");
+            string installed = CachedExe(folder, "3.4.2", fresh: true);
+            string concurrent = CachedExe(folder, "3.4.2", fresh: true);
+            string canceled = CachedExe(folder, "3.4.3", fresh: true);
+            var current = new Version(3, 4, 2, 0);
+            Require(UpdateCache.TryDelete(canceled) && !File.Exists(canceled), "A canceled download was left behind");
+            Task cleanup;
+            using (File.Open(installed, FileMode.Open, FileAccess.Read, FileShare.None))
+                cleanup = UpdateCache.CleanAsync(folder, current, running, Path.GetFileName(installed));
+            cleanup.GetAwaiter().GetResult();
+            Require(!File.Exists(installed), "The updater did not retry after the installer exited");
+            Require(!File.Exists(stale), "An abandoned update survived cleanup");
+            Require(File.Exists(concurrent), "Another instance lost its fresh download");
+
+            File.SetLastWriteTimeUtc(concurrent, DateTime.UtcNow.AddDays(-2));
+            UpdateCache.CleanAsync(folder, current, running, null).GetAwaiter().GetResult();
+            Require(!File.Exists(concurrent), "A later startup did not recover an abandoned download");
+        }
+        finally { root.Delete(true); }
+    }
+
+    private static string CachedExe(string folder, string version, bool fresh = false)
+    {
+        string path = Path.Combine(folder, $"Tessera-v{version}-{Guid.NewGuid():N}.exe");
+        File.Copy(typeof(GitHubUpdater).Assembly.Location, path);
+        File.SetLastWriteTimeUtc(path, fresh ? DateTime.UtcNow : DateTime.UtcNow.AddDays(-2));
+        return path;
     }
 
     private static HttpResponseMessage Json(string value) => new(HttpStatusCode.OK) { Content = new StringContent(value, Encoding.UTF8, "application/json") };

@@ -97,6 +97,7 @@ public partial class MainWindow
             return;
         }
         _installingUpdate = true;
+        string? downloaded = null;
         try
         {
             _notifiedReleaseTags.Add(release.Tag);
@@ -113,11 +114,13 @@ public partial class MainWindow
             }
             updateButton.IsEnabled = checkUpdatesMenuItem.IsEnabled = false;
             updateButton.Content = Localization.Text("LoadingAction");
-            string downloaded = await GitHubUpdater.DownloadAsync(release);
+            downloaded = await GitHubUpdater.DownloadAsync(release);
             if (_updatesClosed) return;
             if (WorkspaceBusy)
                 throw new InvalidOperationException(Localization.Text("WaitProcessingFinishThenTryUpdating"));
-            if (!TryCloseWithHelper(() => GitHubUpdater.StartInstall(downloaded, release.Sha256)))
+            if (TryCloseWithHelper(() => GitHubUpdater.StartInstall(downloaded, release.Sha256)))
+                downloaded = null;
+            else
                 statusLabel.Text = Localization.Text("UpdateCanceledTheApplicationStayedOpen");
         }
         catch (Exception ex)
@@ -127,6 +130,7 @@ public partial class MainWindow
         }
         finally
         {
+            if (downloaded is not null) UpdateCache.TryDelete(downloaded);
             _installingUpdate = false;
             updateButton.Content = UpdateButtonText();
             updateButton.IsEnabled = checkUpdatesMenuItem.IsEnabled = true;
