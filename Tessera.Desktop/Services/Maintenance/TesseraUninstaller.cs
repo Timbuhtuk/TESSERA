@@ -104,10 +104,10 @@ internal static class TesseraUninstaller
     private static bool IsInside(string path, string directory) => path.StartsWith(
         Path.TrimEndingDirectorySeparator(directory) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
 
-    private static bool IsTesseraExecutable(string path) => Path.GetExtension(path).Equals(".exe", StringComparison.OrdinalIgnoreCase) &&
+    internal static bool IsTesseraExecutable(string path) => Path.GetExtension(path).Equals(".exe", StringComparison.OrdinalIgnoreCase) &&
         string.Equals(FileVersionInfo.GetVersionInfo(path).ProductName, "Tessera", StringComparison.OrdinalIgnoreCase);
 
-    private static void CheckPath(string path)
+    internal static void CheckPath(string path)
     {
         for (string? current = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)); current is not null; current = Path.GetDirectoryName(current))
         {

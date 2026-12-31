@@ -3,6 +3,17 @@
     {
       "version": "next",
       "title": {
+        "ru": "Очистка загруженных обновлений",
+        "en": "Update download cleanup"
+      },
+      "notes": {
+        "ru": "- При запуске Tessera 3.4.1 удаляет старые копии программы, оставшиеся после автообновлений. Библиотека и настройки сохраняются.\n- После каждого обновления Tessera удаляет скачанный установщик при перезапуске.",
+        "en": "- When Tessera 3.4.1 starts, it removes old copies of the app left by automatic updates. Your library and settings stay intact.\n- After each update, Tessera removes the downloaded installer when it restarts."
+      }
+    },
+    {
+      "version": "3.4.0",
+      "title": {
         "ru": "Вставка изображений и серые маски",
         "en": "Image paste and grayscale masks"
       },

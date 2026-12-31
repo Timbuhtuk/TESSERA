@@ -28,6 +28,11 @@ public partial class App : Application
             prototype.EnableReleaseNotes();
             MainWindow = prototype;
             MainWindow.Show();
+            if (GitHubUpdater.CanInstall && Environment.ProcessPath is { } executable)
+            {
+                string? installed = e.Args is ["--updated", var name] ? name : null;
+                _ = Task.Run(() => UpdateCache.CleanAsync(UpdateCache.Folder, GitHubUpdater.CurrentVersion, executable, installed));
+            }
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {

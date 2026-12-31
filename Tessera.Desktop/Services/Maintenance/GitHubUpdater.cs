@@ -138,7 +138,7 @@ public static class GitHubUpdater
     public static async Task<string> DownloadAsync(TesseraRelease release, HttpClient? client = null, string? outputFolder = null)
     {
         var http = client ?? Client;
-        string folder = outputFolder ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Tessera", "Updates");
+        string folder = outputFolder ?? UpdateCache.Folder;
         Directory.CreateDirectory(folder);
         string path = Path.Combine(folder, $"Tessera-{release.Tag}-{Guid.NewGuid():N}.exe");
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(10));
@@ -216,6 +216,8 @@ public static class GitHubUpdater
             try
             {
                 var launch = new ProcessStartInfo(target) { UseShellExecute = true, WorkingDirectory = directory };
+                launch.ArgumentList.Add("--updated");
+                launch.ArgumentList.Add(Path.GetFileName(source));
                 if (Process.Start(launch) is null) throw new IOException(Localization.Text("CouldNotOpenTheUpdatedTessera"));
             }
             catch
