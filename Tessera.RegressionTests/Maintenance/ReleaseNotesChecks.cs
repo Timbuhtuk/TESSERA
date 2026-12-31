@@ -50,13 +50,12 @@ internal static class ReleaseNotesChecks
             NavigationTest.Click(restarted, "appearanceButton"); Pump();
             var settings = restarted.OwnedWindows.OfType<AppearanceWindow>().Single();
             settings.Opacity = 0;
-            var tabs = Get<TabControl>(settings, "settingsTabs");
-            var patchTab = Get<TabItem>(settings, "patchNotesTab");
-            Require(Equals(patchTab.Header, "Патчноуты"), "Settings has no dedicated patch notes tab");
-            tabs.SelectedItem = patchTab; Pump();
+            var patchNotes = Get<RadioButton>(settings, "patchNotesNav");
+            Require(Equals(patchNotes.Content, "Патчноуты"), "Settings has no dedicated patch notes entry");
+            patchNotes.IsChecked = true; Pump();
             var view = Get<ReleaseNotesView>(settings, "releaseNotesView");
             var picker = Get<ComboBox>(view, "releasePicker");
-            Require(picker.Items.Count == catalog.Releases.Count, "Settings lost archived versions");
+            Require(view.IsVisible && picker.IsVisible && picker.Items.Count == catalog.Releases.Count, "Settings lost archived versions");
             picker.SelectedIndex = 1; Pump();
             Require(Get<TextBlock>(view, "releaseHeading").Text == catalog.Releases[1].Heading, "Selecting a previous version did not change the notes");
             Require(new TextRange(Get<FlowDocumentScrollViewer>(view, "notesReader").Document.ContentStart,
@@ -72,11 +71,12 @@ internal static class ReleaseNotesChecks
                     "Patch notes cannot be read at minimum size");
                 Capture(settings, Path.Combine(root, theme + "-settings-minimum.png"));
             }
-            tabs.SelectedItem = Get<TabItem>(settings, "generalTab"); Pump();
+            Get<RadioButton>(settings, "appearanceNav").IsChecked = true; Pump();
+            Require(Get<ComboBox>(settings, "languageInput").IsVisible, "Appearance settings lost the language selector");
+            Get<RadioButton>(settings, "updatesNav").IsChecked = true; Pump();
             var updates = Get<Panel>(settings, "updatesHost");
-            Require(Get<ComboBox>(settings, "languageInput").IsVisible &&
-                updates.Children.OfType<Button>().Count() == 1 && updates.Children.OfType<TextBlock>().Any(),
-                "General settings lost language or updates");
+            Require(updates.IsVisible && updates.Children.OfType<Button>().Single().IsVisible &&
+                updates.Children.OfType<TextBlock>().Any(label => label.IsVisible), "Update settings lost the action or installed version");
         }
         finally { restarted.Close(); Pump(); }
 

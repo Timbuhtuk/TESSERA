@@ -101,8 +101,9 @@ internal static class ProjectNotesChecks
             CheckComparisonKey(Key.Space);
             NavigationTest.Click(window, "appearanceButton"); Pump();
             var settings = window.OwnedWindows.OfType<AppearanceWindow>().Single();
+            ((RadioButton)settings.FindName("shortcutsNav")).IsChecked = true; Pump();
             var keyInput = (Button)settings.FindName("comparisonKeyInput");
-            Require(Equals(keyInput.Content, docked ? "Space" : "Пробел"), "Settings did not show the localized default comparison key");
+            Require(keyInput.IsVisible && Equals(keyInput.Content, docked ? "Space" : "Пробел"), "Settings did not show the localized default comparison key");
             keyInput.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             keyInput.RaiseEvent(KeyEvent(settings, Key.F7));
             Require(Equals(keyInput.Content, "F7") && AppearanceSettings.Load(Path.Combine(library, "appearance.json")).ComparisonPreviewKey == Key.F7,
@@ -114,6 +115,7 @@ internal static class ProjectNotesChecks
             Require(((string)comparison.ToolTip).Contains("F7"), "Comparison hint still shows the old key");
             NavigationTest.Click(window, "appearanceButton"); Pump();
             settings = window.OwnedWindows.OfType<AppearanceWindow>().Single();
+            ((RadioButton)settings.FindName("shortcutsNav")).IsChecked = true; Pump();
             ((Button)settings.FindName("comparisonKeyReset")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Require(AppearanceSettings.Load(Path.Combine(library, "appearance.json")).ComparisonPreviewKey == Key.Space,
                 "Reset did not restore Space in settings");

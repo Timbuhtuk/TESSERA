@@ -42,7 +42,7 @@ if (args is ["--progress"])
 
 if (args is ["--help"] or ["-h"])
 {
-    Console.WriteLine("Tessera.RegressionTests: --progress, --window-chrome, --unreal-sync, --contours, --lenses, --sharpen, --channels, --palette-dock, --result-icons, --ascii-preview, --clipboard, --size-factor, --project-notes, --detail-protection, --local-grid, --updates, --history-macros, --history-edits, --invariants, --ui, --ui-core, --aseprite-ui, --alpha, --material-maps, --release-notes, --tool-improvements, --moodboard, --tiles, --info, --workspace, --localization, --navigation, --benchmark [--holdout | --fresh]");
+    Console.WriteLine("Tessera.RegressionTests: --progress, --window-chrome, --unreal-sync, --contours, --lenses, --sharpen, --channels, --palette-dock, --result-icons, --ascii-preview, --clipboard, --size-factor, --project-notes, --detail-protection, --local-grid, --updates, --history-macros, --history-edits, --invariants, --ui, --ui-core, --aseprite-ui, --alpha, --material-maps, --settings, --release-notes, --tool-improvements, --moodboard, --tiles, --info, --workspace, --localization, --navigation, --benchmark [--holdout | --fresh]");
     Console.WriteLine("--silhouette-volume checks the silhouette preview and result history in the editor.");
     Console.WriteLine("Put --background before the suite flags to run WPF checks on a separate Windows desktop. Native mouse capture requires an interactive run.");
     Console.WriteLine("Compare with a known reference: --evaluate actual.png reference.png --cell-size 8");
@@ -68,7 +68,7 @@ if (args is ["--finalists-ui", var uiLabRoot])
     FinalistUiChecks.Run(uiLabRoot);
     return 0;
 }
-if (args.Any(a => a is not ("--window-chrome" or "--unreal-sync" or "--contours" or "--lenses" or "--sharpen" or "--channels" or "--palette-dock" or "--result-icons" or "--ascii-preview" or "--clipboard" or "--size-factor" or "--project-notes" or "--detail-protection" or "--local-grid" or "--updates" or "--history-macros" or "--history-edits" or "--invariants" or "--ui" or "--ui-core" or "--aseprite-ui" or "--alpha" or "--material-maps" or "--release-notes" or "--tool-improvements" or "--moodboard" or "--tiles" or "--info" or "--workspace" or "--localization" or "--navigation" or "--benchmark" or "--holdout" or "--fresh")) ||
+if (args.Any(a => a is not ("--window-chrome" or "--unreal-sync" or "--contours" or "--lenses" or "--sharpen" or "--channels" or "--palette-dock" or "--result-icons" or "--ascii-preview" or "--clipboard" or "--size-factor" or "--project-notes" or "--detail-protection" or "--local-grid" or "--updates" or "--history-macros" or "--history-edits" or "--invariants" or "--ui" or "--ui-core" or "--aseprite-ui" or "--alpha" or "--material-maps" or "--settings" or "--release-notes" or "--tool-improvements" or "--moodboard" or "--tiles" or "--info" or "--workspace" or "--localization" or "--navigation" or "--benchmark" or "--holdout" or "--fresh")) ||
     ((args.Contains("--holdout") || args.Contains("--fresh")) && !args.Contains("--benchmark")) ||
     (args.Contains("--holdout") && args.Contains("--fresh")))
 {
@@ -153,6 +153,7 @@ if (args.Contains("--invariants") || args.Contains("--channels")) ChannelAdjustm
 if (args.Contains("--invariants")) ImageFilterChecks.Run(Check);
 if (args.Contains("--invariants")) BackgroundRemovalChecks.Run(Check);
 if (args.Contains("--invariants") || args.Contains("--updates")) GitHubUpdaterChecks.Run(Check);
+if (args.Contains("--settings") || args.Contains("--release-notes")) Check("Settings navigation, search, themes and compact layout", SettingsNavigationChecks.Run);
 if (args.Contains("--release-notes")) Check("Bundled patch notes, first launch and settings history", ReleaseNotesChecks.Run);
 if (args.Contains("--tool-improvements")) ToolImprovementsChecks.Run(Check);
 if (args.Contains("--history-macros")) HistoryMacroChecks.Run(Check);

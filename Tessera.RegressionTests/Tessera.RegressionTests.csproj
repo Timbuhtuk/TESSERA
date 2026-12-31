@@ -20,6 +20,6 @@
     <Using Include="System.IO" />
     <ProjectReference Include="..\Tessera.Core\Tessera.Core.csproj" />
     <ProjectReference Include="..\Tessera.Desktop\Tessera.Desktop.csproj" />
-    <PackageReference Include="Odradek.WpfStyles" Version="0.3.0" />
+    <PackageReference Include="Odradek.WpfStyles" Version="0.5.0" />
   </ItemGroup>
 </Project>

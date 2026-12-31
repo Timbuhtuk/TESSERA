@@ -3,6 +3,17 @@
     {
       "version": "next",
       "title": {
+        "ru": "Новая навигация в настройках",
+        "en": "New settings navigation"
+      },
+      "notes": {
+        "ru": "- В настройках появилась боковая панель с шестью разделами. Ctrl+F переводит фокус в поиск. В узком окне навигация переключается в компактный режим.\n- Настройки доступны на русском и английском языках и используют текущую светлую, тёмную или контрастную тему. Кнопка удаления Tessera находится в разделе обновлений.",
+        "en": "- Settings now has six sections in a sidebar. Press Ctrl+F to focus the search field. The navigation switches to a compact layout in narrow windows.\n- Settings supports Russian and English and follows the current light, dark, or high-contrast theme. The uninstall button is in the Updates section."
+      }
+    },
+    {
+      "version": "3.4.1",
+      "title": {
         "ru": "Очистка загруженных обновлений",
         "en": "Update download cleanup"
       },
