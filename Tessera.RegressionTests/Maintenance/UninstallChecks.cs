@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Media;
 using Tessera.Desktop;
 
 namespace Tessera.RegressionTests;
@@ -94,14 +93,24 @@ internal static class UninstallChecks
 
     private static void VerifySettings()
     {
-        var settings = new AppearanceWindow(Tessera.WpfStyles.Themes.TesseraTheme.Dark, _ => false);
-        var button = (Button)settings.FindName("uninstallButton");
-        Require(ReferenceEquals(((Panel)button.Parent).Children[^1], button) &&
-            button.Background is SolidColorBrush { Color: { R: > 140, G: < 60, B: < 60 } }, "The red uninstall button is missing from the bottom of Settings");
-        var dialog = TesseraDialogs.Create("Fixture", "Uninstall", MessageBoxButton.YesNo, confirmByDefault: false);
-        var actions = ((Panel)dialog.FindName("ActionButtons")).Children.OfType<Button>().ToArray();
-        Require(Equals(actions.Single(action => action.IsDefault).Content, Tessera.Desktop.Localization.Text("No")), "Enter would confirm uninstall by default");
-        dialog.Close(); settings.Close();
+        var settings = new AppearanceWindow(Tessera.WpfStyles.Themes.TesseraTheme.Dark, _ => false)
+            { Opacity = 0, ShowActivated = false, ShowInTaskbar = false };
+        try
+        {
+            settings.Show(); ToolImprovementsChecks.Pump();
+            ((RadioButton)settings.FindName("updatesNav")).IsChecked = true; ToolImprovementsChecks.Pump();
+            var button = (Button)settings.FindName("uninstallButton");
+            Require(button.IsVisible && ReferenceEquals(((Panel)button.Parent).Children[^1], button) &&
+                ReferenceEquals(button.Style, button.FindResource("Ts.DangerButton")), "The uninstall action must use Ts.DangerButton at the bottom of Updates");
+            var dialog = TesseraDialogs.Create("Fixture", "Uninstall", MessageBoxButton.YesNo, confirmByDefault: false);
+            try
+            {
+                var actions = ((Panel)dialog.FindName("ActionButtons")).Children.OfType<Button>().ToArray();
+                Require(Equals(actions.Single(action => action.IsDefault).Content, Tessera.Desktop.Localization.Text("No")), "Enter would confirm uninstall by default");
+            }
+            finally { dialog.Close(); }
+        }
+        finally { settings.Close(); }
     }
 
     private static void Require(bool condition, string message) { if (!condition) throw new Exception(message); }

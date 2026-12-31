@@ -144,13 +144,16 @@ internal static class ToolImprovementsChecks
             Require(!updateButton.IsVisible, "Update action is still visible outside Settings");
             Call(window, "OpenAppearance", null, new RoutedEventArgs()); Pump();
             var settings = window.OwnedWindows.OfType<AppearanceWindow>().Single();
+            Get<RadioButton>(settings, "updatesNav").IsChecked = true; Pump();
             Require(ReferenceEquals(Get<Button>(settings, "updateButton"), updateButton) && updateButton.IsVisible,
                 "Settings does not expose the actual update action");
             settings.Close(); Pump();
             Console.WriteLine("  Tool editor: reopening Settings");
             Call(window, "OpenAppearance", null, new RoutedEventArgs()); Pump();
             settings = window.OwnedWindows.OfType<AppearanceWindow>().Single();
-            Require(Get<Button>(settings, "updateButton").IsVisible, "Reopening Settings lost the update action");
+            Get<RadioButton>(settings, "updatesNav").IsChecked = true; Pump();
+            Require(ReferenceEquals(Get<Button>(settings, "updateButton"), updateButton) && updateButton.IsVisible,
+                "Reopening Settings lost the update action");
             settings.Close(); Pump();
             Console.WriteLine("  Tool editor: loading source");
             Call(window, "LoadImage", input); Pump();

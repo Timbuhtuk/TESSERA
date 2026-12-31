@@ -31,7 +31,6 @@ public partial class AppearanceWindow : Window
         _language = language;
         InitializeComponent();
         _updating = true; languageInput.SelectedIndex = language == "en" ? 1 : 0; _updating = false;
-        historyUndoHeading.Text = Localization.Text("UndoHistory");
         historyUndoLabel.Text = Localization.Text("ActionsInBuffer164");
         historyUndoDescription.Text = Localization.Text("CtrlZUndoesResultTreeChanges");
         historyUndoDepthInput.Value = Math.Clamp(undoDepth, 1, 64);
@@ -54,12 +53,10 @@ public partial class AppearanceWindow : Window
             }));
         Deactivated += (_, _) => StopCapturingShortcut();
         SelectTheme(theme);
-        updatesHeading.Text = Localization.Text("Updates");
         uninstallButton.Content = Localization.Text("UninstallTesseraAction");
         installedVersionLabel.Text = Localization.Format("CurrentVersionFormat", $"v{GitHubUpdater.CurrentVersion.ToString(3)}");
-        generalTab.Header = Localization.Text("General");
-        patchNotesTab.Header = Localization.Text("PatchNotes");
         releaseNotesView.Bind(ReleaseNotesCatalog.Bundled);
+        InitializeNavigation();
     }
 
     private void UninstallClicked(object sender, RoutedEventArgs e) => UninstallRequested?.Invoke();
@@ -123,11 +120,8 @@ public partial class AppearanceWindow : Window
             };
             notificationPositions.Children.Add(button);
         }
-        settingsTabs.SelectionChanged += (_, e) =>
-        {
-            if (e.Source == settingsTabs) notificationPreview.Clear();
-        };
-        notificationSettings.Visibility = Visibility.Visible;
+        notificationsNav.IsEnabled = true;
+        FilterPages();
     }
 
     private void PreviewNotification(object sender, RoutedEventArgs e)
@@ -146,7 +140,7 @@ public partial class AppearanceWindow : Window
             string title = Localization.Text(lens.TitleKey).TrimEnd('…');
             var row = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
             var reset = new Button { Name = lens.Tool + "KeyReset" };
-            var input = new Button { Name = lens.Tool + "KeyInput", MinWidth = 130, Margin = new Thickness(8, 0, 8, 0) };
+            var input = new Button { Name = lens.Tool + "KeyInput", MinWidth = 100, Margin = new Thickness(8, 0, 8, 0) };
             DockPanel.SetDock(reset, Dock.Right);
             DockPanel.SetDock(input, Dock.Right);
             row.Children.Add(reset);
@@ -225,7 +219,7 @@ public partial class AppearanceWindow : Window
         button.Margin = new Thickness(0, 0, 12, 8);
         button.Padding = new Thickness(12, 7, 12, 7);
         button.HorizontalAlignment = HorizontalAlignment.Left;
-        updatesHost.Children.Insert(0, button);
+        updatesHost.Children.Add(button);
         RegisterName("updateButton", button);
         Closed += (_, _) => { updatesHost.Children.Remove(button); UnregisterName("updateButton"); };
     }
@@ -262,10 +256,4 @@ public partial class AppearanceWindow : Window
 
     private void CloseAppearance(object sender, RoutedEventArgs e) => Close();
 
-    private void AppearanceKeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key != Key.Escape) return;
-        e.Handled = true;
-        Close();
-    }
 }

@@ -231,9 +231,10 @@ internal static class GridLensChecks
 
             NavigationTest.Click(editor, "appearanceButton"); Pump();
             var settings = editor.OwnedWindows.OfType<AppearanceWindow>().Single();
+            ((RadioButton)settings.FindName("shortcutsNav")).IsChecked = true; Pump();
             var heatmapKey = (Button)settings.FindName("tileHeatmapLensKeyInput");
             Require(settings.FindName("tileBoundsLensKeyInput") is null, "Settings still show the removed lens shortcut");
-            Require(Equals(heatmapKey.Content, "4") && heatmap.InputGestureText == "4", "The default heatmap key was not shown");
+            Require(heatmapKey.IsVisible && Equals(heatmapKey.Content, "4") && heatmap.InputGestureText == "4", "The default heatmap key was not shown");
             heatmapKey.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Press(heatmapKey, Key.F7);
             Require(Equals(heatmapKey.Content, "F7") && heatmap.InputGestureText == "F7" &&
@@ -250,6 +251,7 @@ internal static class GridLensChecks
             editor.AlternativePreview = false;
             NavigationTest.Click(editor, "appearanceButton"); Pump();
             settings = editor.OwnedWindows.OfType<AppearanceWindow>().Single();
+            ((RadioButton)settings.FindName("shortcutsNav")).IsChecked = true; Pump();
             ((Button)settings.FindName("tileHeatmapLensKeyReset")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Require(heatmap.InputGestureText == "4" && AppearanceSettings.Load(settingsPath).LensKey("tileHeatmapLens") == Key.D4,
                 "Reset did not restore the default heatmap key");
