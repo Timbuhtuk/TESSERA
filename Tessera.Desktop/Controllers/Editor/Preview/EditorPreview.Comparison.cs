@@ -37,12 +37,14 @@ internal sealed partial class EditorPreview
 
     internal void ClearSourceImages()
     {
+        ReleaseComparisonStage();
         _editor.sourcePreview.Image = null;
         _comparisonPreview.Image = null;
     }
 
     internal void ShowAtlas(bool visible)
     {
+        MainWindow.SetVisible(_editor.comparisonBar, !visible && _editor._sourceImage is not null);
         MainWindow.SetVisible(_editor.previewPair, !visible && !AlternativePreview);
         MainWindow.SetVisible(_comparisonPreview, !visible && AlternativePreview);
     }
@@ -59,6 +61,7 @@ internal sealed partial class EditorPreview
                 foreach (var lens in AppearanceSettings.Lenses) CloseLens(lens.Tool);
             }
             _alternativePreview = value;
+            UpdateComparisonKeyHints();
             ResetComparisonKey();
             UpdateComparisonPreview();
             Host.UpdateNavigationChecks();
@@ -68,6 +71,9 @@ internal sealed partial class EditorPreview
 
     internal void InitializePreviewMode()
     {
+        _editor.comparisonToggle.Click += (_, _) => AlternativePreview = !AlternativePreview;
+        _editor.comparisonStage.SelectionChanged += (_, _) => SelectComparisonStage();
+        _editor.comparisonStage.DropDownClosed += (_, _) => { if (AlternativePreview) _comparisonPreview.Focus(); };
         _comparisonPreview.Name = "comparisonPreview";
         _editor.RegisterName(_comparisonPreview.Name, _comparisonPreview);
         UpdateComparisonKeyHints();
@@ -87,7 +93,7 @@ internal sealed partial class EditorPreview
                 !_editor.ImageEditorVisible || !Keyboard.IsKeyDown(Host._appearanceSettings.ComparisonPreviewKey))
                 ResetComparisonKey();
         };
-        Host.Closed += (_, _) => { _comparisonKeyTimer.Stop(); _comparisonPreview.Image = null; };
+        Host.Closed += (_, _) => { _comparisonKeyTimer.Stop(); _comparisonPreview.Image = null; ReleaseComparisonStage(); };
     }
 
     internal void BindComparisonKey(Window window)
@@ -111,7 +117,10 @@ internal sealed partial class EditorPreview
     internal void UpdateComparisonKeyHints()
     {
         string key = AppearanceSettings.ComparisonKeyLabel(Host._appearanceSettings.ComparisonPreviewKey);
-        string hint = Localization.Format("HoldToShowTheSourceFormat", key);
+        _editor.comparisonGesture.Text = Localization.Format(AlternativePreview ? "ComparisonGestureFormat" : "ComparisonDualFormat", key);
+        _editor.comparisonToggle.Content = Localization.Text(AlternativePreview ? "ComparisonExit" : "AlternativePreview");
+        string hint = _editor.comparisonStage.SelectedItem is StageChoice { Stage: not null } choice
+            ? Localization.Format("ComparisonHoldFormat", key, choice.Label) : Localization.Format("HoldToShowTheSourceFormat", key);
         _comparisonPreview.EmptyText = Localization.Text("SelectAResultToCompare") + " " + hint;
         _comparisonPreview.ToolTip = hint + " " + Localization.Text(ImageViewportInput.GestureHint);
         Host.SetComparisonHint(Localization.Text("ShowsSelectedResultAcrossPreviewArea") + " " + hint);
@@ -126,7 +135,7 @@ internal sealed partial class EditorPreview
         if (e.IsRepeat || !_editor.ImageEditorVisible || Keyboard.Modifiers != ModifierKeys.None || !CanCompareWithKeyboard) return;
         if (_editor.Atlas.CanInvertHeatmap)
             _editor.Atlas.SetHeatmapInverted(true);
-        else if (_alternativePreview && _editor._downscaledResult is not null)
+        else if (_alternativePreview && ComparisonResult is not null)
         {
             _comparisonOriginal = true;
             UpdateComparisonPreview();
@@ -164,10 +173,11 @@ internal sealed partial class EditorPreview
         _editor.UpdateAtlasView();
         _comparisonPreview.PreviewBackground = PreviewBackground;
         _comparisonPreview.Zoom = ZoomFactors[Math.Clamp(PreviewZoom, 0, ZoomFactors.Length - 1)];
-        _comparisonPreview.ReferenceImageSize = _editor._sourceImage is { } source && _editor._downscaledResult is { } result
+        var reference = _comparisonStageImage ?? _editor._sourceImage;
+        _comparisonPreview.ReferenceImageSize = reference is { } source && ComparisonResult is { } result
             ? new System.Drawing.Size(Math.Max(source.Width, result.Width), Math.Max(source.Height, result.Height))
             : null;
-        var image = enabled ? _comparisonOriginal ? _editor._sourceImage : _editor._downscaledResult : null;
+        var image = enabled ? _comparisonOriginal ? reference : ComparisonResult : null;
         if (!ReferenceEquals(_comparisonPreview.Image, image)) _comparisonPreview.Image = image;
         UpdateCropPreview();
     }

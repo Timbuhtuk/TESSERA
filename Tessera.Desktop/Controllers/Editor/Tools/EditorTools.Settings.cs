@@ -22,6 +22,7 @@ internal sealed partial class EditorTools
         Mode = _editor.detailsMode.IsChecked == true ? 2 : _editor.backgroundMode.IsChecked == true ? 0 : 1,
         Downscale = BuildOptionsFromUi(),
         ConnectedPalette = BuildConnectedPaletteOptions(),
+        PresetBlend = CapturePresetBlendSettings(),
         CellSize = _editor.gridCellInput.Value,
         ChannelAdjustment = _channelAdjustment,
         ContourWindowSize = ContourWindowSize,
@@ -83,6 +84,7 @@ internal sealed partial class EditorTools
             _editor.edgeInput.Value = (options.ManualCriteria?.TargetEdge ?? .5) * 100;
             _editor.aspectLock.IsChecked = settings.AspectLock;
             RestoreChannelAdjustment(settings.ChannelAdjustment);
+            if (settings.PresetBlend is { } blend) RestorePresetBlendSettings(blend);
             _editor.contourWindowInput.Value = settings.ContourWindowSize is >= 3 and <= 15 && settings.ContourWindowSize % 2 == 1 ? settings.ContourWindowSize : 15;
             _editor.contourDetailGuardInput.IsChecked = settings.ContourProtectDetails;
             _editor.contourSimilarityInput.Value = settings.ContourSimilarColorDistance;

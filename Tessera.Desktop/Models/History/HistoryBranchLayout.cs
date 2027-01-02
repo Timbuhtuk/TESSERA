@@ -13,6 +13,9 @@ internal sealed record HistoryConnection(Guid Parent, Guid Child);
 /// <summary>Iterative forest layout. Display roots never rewrite processing provenance.</summary>
 internal sealed class HistoryBranchLayout
 {
+    public const double CardGap = 18;
+    public static Rect SourceBounds { get; } = new(0, 4, 124, 68);
+
     public Dictionary<Guid, Rect> Bounds { get; } = [];
     public List<Guid> Roots { get; } = [];
     public List<HistoryConnection> Connections { get; } = [];
@@ -64,18 +67,20 @@ internal sealed class HistoryBranchLayout
         var children = items.GroupBy(g => layout.DisplayParents[g.Id] ?? Guid.Empty).ToDictionary(g => g.Key, g => g.ToArray());
         var roots = children.GetValueOrDefault(Guid.Empty) ?? [];
         var order = presentation.Roots.Select((id, q) => (id, q)).DistinctBy(v => v.id).ToDictionary(v => v.id, v => v.q);
+        double columnStep = SourceBounds.Width + CardGap;
+        double rowStep = SourceBounds.Height + CardGap;
         int row = 0;
         foreach (var root in roots.OrderBy(g => order.GetValueOrDefault(g.Id, int.MaxValue)).ThenBy(g => g.CreatedAt))
         {
             layout.Roots.Add(root.Id);
-            double top = row * 78 + 4;
+            double top = SourceBounds.Top + row * rowStep;
             var pending = new Stack<(GenerationEntry Entry, int Column, int Row)>();
-            pending.Push((root, 0, row));
+            pending.Push((root, 1, row));
             while (pending.TryPop(out var next))
             {
                 int at = next.Row < 0 ? row : next.Row;
                 row = Math.Max(row, at + 1);
-                layout.Bounds[next.Entry.Id] = new Rect(next.Column * 142, at * 78 + 4, 124, 68);
+                layout.Bounds[next.Entry.Id] = Rect.Offset(SourceBounds, next.Column * columnStep, at * rowStep);
                 layout.NodeRoots[next.Entry.Id] = root.Id;
                 if (!children.TryGetValue(next.Entry.Id, out var descendants)) continue;
                 for (int q = descendants.Length - 1; q >= 0; q--)
@@ -84,8 +89,7 @@ internal sealed class HistoryBranchLayout
                     pending.Push((descendants[q], next.Column + 1, q == 0 ? at : -1));
                 }
             }
-            layout.RootBounds[root.Id] = (top, (row - 1) * 78 + 72);
-            row++;
+            layout.RootBounds[root.Id] = (top, SourceBounds.Bottom + (row - 1) * rowStep);
         }
         return layout;
     }

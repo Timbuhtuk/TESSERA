@@ -61,8 +61,8 @@ internal sealed partial class EditorPreview
         foreach (var combo in new[] { _editor.quantizationInput, _editor.paletteInput })
             combo.SelectionChanged += (_, _) => ScheduleLiveToolPreviews();
         foreach (var toggle in new ToggleButton[] { _editor.quantizationColorModeInput, _editor.paletteColorModeInput, _editor.colorWeightsInput,
-                     _editor.ditheringInput, _editor.localDetailGuardInput, _editor.asciiKeepSourceSizeInput, _editor.asciiInvertSourceInput,
-                     _editor.asciiInvertRenderInput, _editor.asciiDitherInput })
+                     _editor.ditheringInput, _editor.localDetailGuardInput, _editor.asciiInvertSourceInput,
+                     _editor.asciiInvertRenderInput, _editor.asciiDitherInput, _editor.asciiManualInput, _editor.asciiAutoContrastInput })
         {
             toggle.Checked += (_, _) => ScheduleLiveToolPreviews();
             toggle.Unchecked += (_, _) => ScheduleLiveToolPreviews();
@@ -81,10 +81,10 @@ internal sealed partial class EditorPreview
 
     internal void SetActiveLivePreviewTool(string? key)
     {
-        string? next = key is "color" or "smoothing" or "sharpen" or "ascii" or "contours" ? key : null;
+        string? next = key is "color" or "smoothing" or "sharpen" or "ascii" or "contours" or EditorTools.PresetBlendToolKey ? key : null;
         if (_activeLivePreviewTool == next) { ScheduleLiveToolPreviews(); return; }
-        _activeLivePreviewTool = next;
         ClearDisplayedLivePreview();
+        _activeLivePreviewTool = next;
         ScheduleLiveToolPreviews();
     }
 
@@ -100,7 +100,8 @@ internal sealed partial class EditorPreview
     private void ChangeLivePreview(CheckBox check)
     {
         var basis = LivePreviewBasis;
-        if (check.IsChecked == true && basis is not null && (long)basis.Width * basis.Height > LivePreviewPixelLimit)
+        var size = check == _editor.asciiLivePreviewInput ? _editor.Tools.GetAsciiInput()?.Size : basis?.Size;
+        if (check.IsChecked == true && size is { } input && (long)input.Width * input.Height > LivePreviewPixelLimit)
         {
             var owner = Window.GetWindow(check) ?? Host;
             _largePreviewDecisionPending = true;
@@ -108,7 +109,7 @@ internal sealed partial class EditorPreview
             try
             {
                 answer = TesseraDialogs.Show(owner,
-                    Localization.Format("ImageExceeds65536Pixels256Format", basis.Width, basis.Height),
+                    Localization.Format("ImageExceeds65536Pixels256Format", input.Width, input.Height),
                     Localization.Text("LargeImage"), MessageBoxButton.YesNo, MessageBoxImage.Warning);
             }
             finally { _largePreviewDecisionPending = false; }
@@ -132,14 +133,30 @@ internal sealed partial class EditorPreview
         ScheduleLiveToolPreviews();
     }
 
+    internal void SetPreviewActivity(string? key)
+    {
+        _editor.previewActivityText.Text = key is null ? "" : Localization.Text(key);
+        _editor.previewActivity.Visibility = key is null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
     internal void ClearDisplayedLivePreview()
     {
         ClearContourPreview();
         if (ReferenceEquals(_editor.resultPreview.Image, _livePreviewBitmap) && _livePreviewBitmap is not null)
             _editor.resultPreview.Image = _editor._downscaledResult;
         _editor.livePreviewFrame.Visibility = _editor.livePreviewBadge.Visibility = Visibility.Collapsed;
-        _livePreviewBitmap?.Dispose();
+        if (!_editor._processing) SetPreviewActivity(null);
+        if (_livePreviewBitmap is null) return;
+        bool comparison = HasLiveComparison;
+        var previous = _livePreviewBitmap;
         _livePreviewBitmap = null;
+        if (ReferenceEquals(_comparisonPreview.Image, previous)) _comparisonPreview.Image = _editor._downscaledResult;
+        previous.Dispose();
+        if (comparison)
+        {
+            RefreshComparisonStages();
+            UpdateComparisonPreview();
+        }
     }
 
     internal void ScheduleLiveToolPreviews()
@@ -157,15 +174,18 @@ internal sealed partial class EditorPreview
                 _editor.smoothingLivePreviewInput.IsChecked = false;
             if (_editor.sharpenLivePreviewInput.IsChecked == true && !ReferenceEquals(basis, _approvedLargeSharpenBasis))
                 _editor.sharpenLivePreviewInput.IsChecked = false;
-            if (_editor.asciiLivePreviewInput.IsChecked == true && !ReferenceEquals(basis, _approvedLargeAsciiBasis))
-                _editor.asciiLivePreviewInput.IsChecked = false;
         }
+        if (_editor.asciiLivePreviewInput.IsChecked == true && !ReferenceEquals(basis, _approvedLargeAsciiBasis) &&
+            _editor.Tools.GetAsciiInput()?.Size is { } size && (long)size.Width * size.Height > LivePreviewPixelLimit)
+            _editor.asciiLivePreviewInput.IsChecked = false;
         bool enabled = _activeLivePreviewTool switch
         {
             "color" => _editor.colorLivePreviewInput.IsChecked == true,
             "smoothing" => _editor.smoothingLivePreviewInput.IsChecked == true,
             "sharpen" => _editor.sharpenLivePreviewInput.IsChecked == true,
-            "ascii" => _editor.asciiLivePreviewInput.IsChecked == true,
+            "ascii" => _editor.asciiLivePreviewInput.IsChecked == true && _editor.asciiCharactersInput.Text.Length > 0 &&
+                _editor.Tools.GetAsciiInput() is not null,
+            EditorTools.PresetBlendToolKey => _editor.Tools.PresetBlendLivePreview.IsChecked == true,
             _ => false
         };
         if (!_editor.IsLoaded || _editor._processing || basis is null || !enabled)
@@ -173,6 +193,7 @@ internal sealed partial class EditorPreview
             ClearDisplayedLivePreview();
             return;
         }
+        SetPreviewActivity("ComparisonUpdating");
         _livePreviewTimer.Start();
     }
 
@@ -183,49 +204,60 @@ internal sealed partial class EditorPreview
         bool smooth = _activeLivePreviewTool == "smoothing" && _editor.smoothingLivePreviewInput.IsChecked == true && _editor.smoothingToolGroup.IsVisible;
         bool sharpen = _activeLivePreviewTool == "sharpen" && _editor.sharpenLivePreviewInput.IsChecked == true && _editor.sharpenToolGroup.IsVisible;
         bool ascii = _activeLivePreviewTool == "ascii" && _editor.asciiLivePreviewInput.IsChecked == true && _editor.asciiToolGroup.IsVisible;
-        if (!color && !smooth && !sharpen && !ascii) { ClearDisplayedLivePreview(); return; }
+        bool blend = _activeLivePreviewTool == EditorTools.PresetBlendToolKey &&
+            _editor.Tools.PresetBlendLivePreview.IsChecked == true && _editor.Tools.PresetBlendGroup.IsVisible;
+        if (!color && !smooth && !sharpen && !ascii && !blend) { ClearDisplayedLivePreview(); return; }
 
         int revision = _livePreviewRevision;
         var options = color || smooth ? _editor.Tools.BuildOptionsFromUi() : null;
         var connected = color ? _editor.Tools.BuildConnectedPaletteOptions() : null;
         int strength = _editor.sharpenStrengthInput.Value, threshold = _editor.sharpenThresholdInput.Value;
-        string characters = _editor.asciiCharactersInput.Text;
-        bool keepSourceSize = _editor.asciiKeepSourceSizeInput.IsChecked == true;
-        bool invertSource = _editor.asciiInvertSourceInput.IsChecked == true, invertRender = _editor.asciiInvertRenderInput.IsChecked == true;
-        bool dither = _editor.asciiDitherInput.IsChecked == true;
-        int columns = _editor.asciiColumnsInput.Value;
-        var (foregroundArgb, backgroundArgb) = _editor.Tools.AsciiColors;
-        AsciiColorMode colorMode = (AsciiColorMode)_editor.asciiColorModeInput.SelectedIndex;
-        using var source = (Bitmap)basis.Clone();
+        var settings = ascii ? _editor.Tools.CaptureAsciiSettings() : null;
+        var blendSettings = blend ? _editor.Tools.CapturePresetBlendSettings() : null;
+        var input = ascii ? _editor.Tools.GetAsciiInput() : null;
+        if (ascii && input is null) { ClearDisplayedLivePreview(); return; }
         _livePreviewBusy = true;
         using var operation = Host.BeginOperationProgress(Host, preview: true);
         Bitmap? result = null;
         try
         {
-            result = await Task.Run(() => ascii
-                ? ImageFilters.RenderAscii(source, keepSourceSize, characters, invertSource, invertRender, colorMode,
-                    foregroundArgb, backgroundArgb, columns, dither, operation.Work, ImageFilters.DefaultAsciiFontSize)
-                : sharpen ? ImageFilters.Sharpen(source, strength, threshold, progress: operation.Work) : color
-                ? PaletteProcessor.Apply(source, options!, connected, operation.Work)
-                : IndependentImageProcessor.ApplyNeighborColors(source, options!, operation.Work));
+            using var source = ascii ? input!.Open() : (Bitmap)basis.Clone();
+            result = await Task.Run(() =>
+            {
+                if (blend) return PresetBlendProcessor.Apply(source, blendSettings!, progress: operation.Work);
+                if (ascii) return ImageFilters.RenderAscii(source, settings!, out _, operation.Work);
+                if (sharpen) return ImageFilters.Sharpen(source, strength, threshold, progress: operation.Work);
+                if (color) return PaletteProcessor.Apply(source, options!, connected, operation.Work);
+                return IndependentImageProcessor.ApplyNeighborColors(source, options!, operation.Work);
+            });
             if (revision != _livePreviewRevision || _editor._processing) return;
-            ClearDisplayedLivePreview();
+            var previous = _livePreviewBitmap;
             _livePreviewBitmap = result;
             _editor.resultPreview.Image = result;
             _editor.livePreviewFrame.Visibility = _editor.livePreviewBadge.Visibility = Visibility.Visible;
             result = null;
+            if (ascii || blend)
+            {
+                if (previous is null) RefreshComparisonStages();
+                UpdateComparisonPreview();
+            }
+            previous?.Dispose();
             operation.Complete();
         }
         catch (Exception ex)
         {
-            Host._mainProgress?.Dispose();
-            if (revision == _livePreviewRevision) Host.Notify(Localization.Format("PreviewUnavailableFormat", ex.Message), NotificationKind.Warning);
+            if (revision == _livePreviewRevision)
+            {
+                ClearDisplayedLivePreview();
+                Host.Notify(Localization.Format("PreviewUnavailableFormat", ex.Message), NotificationKind.Warning);
+            }
         }
         finally
         {
             result?.Dispose();
             _livePreviewBusy = false;
             if (revision != _livePreviewRevision) ScheduleLiveToolPreviews();
+            else if (!_editor._processing) SetPreviewActivity(null);
         }
     }
 }

@@ -170,7 +170,11 @@ internal sealed partial class EditorHistory
         _traysReady = true;
     }
 
-    private double MaximumTrayHeight() => Math.Max(120, _editor.previewArea.ActualHeight - 246);
+    private double MaximumTrayHeight()
+    {
+        double footer = _editor.previewArea.RowDefinitions[3].ActualHeight + _editor.sourceLibraryHeight.Height.Value;
+        return Math.Max(120, _editor.previewArea.ActualHeight - 246 - footer);
+    }
 
     internal void ToggleSourceLibrary(object sender, RoutedEventArgs e)
     {
@@ -224,6 +228,9 @@ internal sealed partial class EditorHistory
         // A new result must win over a deferred selection/scroll restoration from opening its source.
         _pendingTrayRestores.Remove(_editor.generationStrip);
         RefreshHistoryLayout();
+        _editor.Preview.RefreshComparisonStages(reload: true);
+        _editor.Tools.RefreshAsciiState();
+        _editor.Preview.ScheduleLiveToolPreviews();
     }
 
     internal void RefreshHistoryLayout()
@@ -236,17 +243,17 @@ internal sealed partial class EditorHistory
                 _historyItems.Clear(); _editor.generationStrip.SetLayout([]); return;
             }
             _branchLayout = HistoryBranchLayout.Build(_trayHistorySource.Generations.ToArray(), CurrentBranchPresentation());
-            var sourceBounds = new Rect(0, 4, 124, 68);
+            var sourceBounds = HistoryBranchLayout.SourceBounds;
             var bounds = new List<Rect> { sourceBounds };
-            bounds.AddRange(_trayHistorySource.Generations.Select(g => OffsetHistoryBounds(_branchLayout.Bounds[g.Id])));
+            bounds.AddRange(_trayHistorySource.Generations.Select(g => _branchLayout.Bounds[g.Id]));
             var lines = _branchLayout.Connections.Select(link =>
             {
-                var parent = OffsetHistoryBounds(_branchLayout.Bounds[link.Parent]); var child = OffsetHistoryBounds(_branchLayout.Bounds[link.Child]);
+                var parent = _branchLayout.Bounds[link.Parent]; var child = _branchLayout.Bounds[link.Child];
                 return (new Point(parent.Right, parent.Y + parent.Height / 2), new Point(child.Left, child.Y + child.Height / 2));
             }).ToList();
             foreach (var root in _branchLayout.Roots)
             {
-                var child = OffsetHistoryBounds(_branchLayout.Bounds[root]);
+                var child = _branchLayout.Bounds[root];
                 lines.Add((new Point(sourceBounds.Right, sourceBounds.Y + sourceBounds.Height / 2), new Point(child.Left, child.Y + child.Height / 2)));
             }
             _historyItems.Clear();
@@ -257,8 +264,6 @@ internal sealed partial class EditorHistory
         }
         finally { _restoringHistory = restoring; }
     }
-
-    private static Rect OffsetHistoryBounds(Rect bounds) => new(bounds.X + 142, bounds.Y, bounds.Width, bounds.Height);
 
     private void PromoteHistoryBranch(GenerationEntry entry, int? insertion = null)
     {
@@ -343,7 +348,7 @@ internal sealed partial class EditorHistory
             {
                 var bounds = rootBounds[root];
                 if (y >= bounds.Top && y <= bounds.Bottom) { valid = false; break; }
-                if (y > bounds.Bottom) { insertion++; boundary = bounds.Bottom + 30; }
+                if (y > bounds.Bottom) { insertion++; boundary = bounds.Bottom + HistoryBranchLayout.CardGap / 2; }
                 else { boundary = Math.Min(boundary == 0 ? bounds.Top - 3 : boundary, bounds.Top - 3); break; }
             }
             if (valid) _editor.generationStrip.InsertionY = boundary;

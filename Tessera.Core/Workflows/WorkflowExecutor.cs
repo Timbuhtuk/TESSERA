@@ -153,10 +153,7 @@ public sealed class WorkflowExecutor
                 return (ImageFilters.Sharpen(current, step.Sharpen!.Strength, step.Sharpen.Threshold, cancellationToken, operationProgress), previousAlignmentCell);
             case ProcessingOperations.Ascii:
                 {
-                    AsciiSettings settings = step.Ascii!;
-                    return (ImageFilters.RenderAscii(current, settings.KeepSourceSize, settings.Characters,
-                        settings.InvertSource, settings.InvertColors, settings.ColorMode,
-                        settings.ForegroundArgb, settings.BackgroundArgb, settings.Columns, settings.Dither, operationProgress, settings.FontSize), previousAlignmentCell);
+                    return (ImageFilters.RenderAscii(current, step.Ascii!, out _, operationProgress), previousAlignmentCell);
                 }
             case ProcessingOperations.ReplaceColor:
                 {
@@ -176,6 +173,8 @@ public sealed class WorkflowExecutor
             case ProcessingOperations.FinalistReduce:
                 return (FinalistReducer.Reduce(current, step.FinalistMode!.Value,
                     step.FinalistFactor!.Value, operationProgress), previousAlignmentCell);
+            case ProcessingOperations.PresetBlend:
+                return (PresetBlendProcessor.Apply(current, step.PresetBlend!, cancellationToken, operationProgress), previousAlignmentCell);
             default:
                 throw new InvalidDataException($"Unsupported operation: {step.OperationId}.");
         }
@@ -249,6 +248,7 @@ public sealed class WorkflowExecutor
                 if (!Enum.IsDefined(step.Ascii.ColorMode) || step.Ascii.Columns is < 0 or > 512 ||
                     step.Ascii.FontSize is < 1 or > 256)
                     throw new InvalidDataException("ASCII color mode, column count or font size is invalid.");
+                step.Ascii.ValidateRamp();
                 break;
             case ProcessingOperations.ReplaceColor:
                 RequireOnly(step, replacement: true);
@@ -265,6 +265,11 @@ public sealed class WorkflowExecutor
                 if (!Enum.IsDefined(step.Background.Mode)) throw new InvalidDataException("Unsupported background mode.");
                 if (step.Background.Tolerance is < 0 or > 100)
                     throw new InvalidDataException("Background tolerance must be 0..100.");
+                break;
+            case ProcessingOperations.PresetBlend:
+                RequireOnly(step, presetBlend: true);
+                if (step.PresetBlend is null) throw new InvalidDataException("Preset blend parameters are required.");
+                step.PresetBlend.Validate();
                 break;
             case ProcessingOperations.FinalistReduce:
                 RequireOnly(step, finalistMode: true, finalistFactor: true);
@@ -327,14 +332,15 @@ public sealed class WorkflowExecutor
     private static void RequireOnly(ProcessingStep step, bool downscale = false, bool cellSize = false,
         bool previousAlignment = false, bool ascii = false, bool replacement = false, bool background = false, bool channelAdjustment = false,
         bool finalistMode = false, bool finalistFactor = false, bool connectedPalette = false, bool sharpen = false,
-        bool resizeFactor = false)
+        bool resizeFactor = false, bool presetBlend = false)
     {
         if (!downscale && step.Downscale is not null || !cellSize && step.CellSize is not null ||
             !previousAlignment && step.UsePreviousAlignment || !ascii && step.Ascii is not null ||
             !replacement && step.ColorReplacement is not null || !background && step.Background is not null ||
             !channelAdjustment && step.ChannelAdjustment is not null || !finalistMode && step.FinalistMode is not null ||
             !finalistFactor && step.FinalistFactor is not null || !connectedPalette && step.ConnectedPalette is not null ||
-            !sharpen && step.Sharpen is not null || !resizeFactor && step.ResizeFactor is not null)
+            !sharpen && step.Sharpen is not null || !resizeFactor && step.ResizeFactor is not null ||
+            !presetBlend && step.PresetBlend is not null)
             throw new InvalidDataException($"Operation {step.OperationId} contains unsupported parameters.");
     }
 }

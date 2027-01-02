@@ -94,6 +94,7 @@ internal sealed partial class EditorHistory
         ProcessingOperations.AdjustChannel => Localization.Text("RGBAChannels"),
         ProcessingOperations.RemoveBackground => Localization.Text("BackgroundRemoval"),
         ProcessingOperations.FinalistReduce => Localization.Text("TCRReduceImage"),
+        ProcessingOperations.PresetBlend => Localization.Text("PresetBlendTitle"),
         _ => operation
     };
 

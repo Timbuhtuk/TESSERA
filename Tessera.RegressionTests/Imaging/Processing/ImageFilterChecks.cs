@@ -10,8 +10,10 @@ internal static class ImageFilterChecks
     {
         check("Monochrome preserves dimensions, alpha and source", Monochrome);
         check("ASCII maps darkness, light and transparency to characters", AsciiText);
+        check("ASCII shares its exact glyph grid, manual thresholds and ink colors across outputs", AsciiGrid);
+        check("ASCII auto contrast preserves polarity and leaves manual colors exact", AsciiContrast);
         check("ASCII render creates a black and white image", AsciiRender);
-        check("ASCII defaults to 16 px and requires a saved font size", AsciiFontSize);
+        check("ASCII defaults to 16 px and reads older recipes at 10 px", AsciiFontSize);
         check("ASCII colors, background and explicit columns", AsciiColors);
         check("ASCII uses rectangular glyph cells for text and image output", AsciiAspect);
         check("ASCII retains vertical and horizontal glyph features", AsciiGlyphShape);
@@ -46,14 +48,14 @@ internal static class ImageFilterChecks
         source.SetPixel(1, 0, Color.White);
         source.SetPixel(2, 0, Color.Transparent);
         string text = ImageFilters.ToAscii(source, 3, "@. ");
-        if (text != "@  ") throw new Exception($"Unexpected ASCII mapping: {text}");
+        if (text != " @ ") throw new Exception($"Unexpected ASCII mapping: {text}");
         string inverted = ImageFilters.ToAscii(source, 3, "@. ", invertSource: true);
-        if (inverted != " @ ") throw new Exception($"Unexpected inverted ASCII mapping: {inverted}");
+        if (inverted != "@  ") throw new Exception($"Unexpected inverted ASCII mapping: {inverted}");
 
         using var mixed = new Bitmap(2, 1, PixelFormat.Format32bppArgb);
         mixed.SetPixel(0, 0, Color.White);
         mixed.SetPixel(1, 0, Color.Transparent);
-        if (ImageFilters.ToAscii(mixed, 1, "@. ") != " ")
+        if (ImageFilters.ToAscii(mixed, 1, "@. ") != "@")
             throw new Exception("A transparent pixel darkened a visible pixel in the same ASCII cell.");
 
         using var square = new Bitmap(8, 8);
@@ -67,6 +69,86 @@ internal static class ImageFilterChecks
         string[] perPixel = ImageFilters.ToAsciiPerPixel(perPixelSource, ".@").Split(Environment.NewLine);
         if (perPixel.Length != 3 || perPixel.Any(line => line.Length != 5))
             throw new Exception("One-pixel-per-symbol mode changed the source grid.");
+    }
+
+    private static void AsciiGrid()
+    {
+        using var source = new Bitmap(128, 192);
+        for (int y = 0; y < source.Height; y++)
+            for (int x = 0; x < source.Width; x++)
+            {
+                int value = x * 2;
+                source.SetPixel(x, y, Color.FromArgb(value, value, value));
+            }
+        var settings = new AsciiSettings { Columns = 40, Characters = "@.", Dither = true, KeepSourceSize = false };
+        using var png = ImageFilters.RenderAscii(source, settings, out string grid);
+        string text = ImageFilters.ToAscii(source, settings);
+        if (grid != text || !grid.Contains('@') || !grid.Contains('.') || grid.Split(Environment.NewLine).Any(line => line.Length != 40))
+            throw new Exception("TXT and PNG chose different symbols on a dithered gradient.");
+        using var fromText = ImageFilters.RenderAscii(text);
+        Equal(png, fromText);
+
+        using var ramp = new Bitmap(6, 1);
+        int[] values = [0, 59, 60, 209, 210, 255];
+        for (int q = 0; q < values.Length; q++)
+            ramp.SetPixel(q, 0, Color.FromArgb(values[q], values[q], values[q]));
+        var manual = new AsciiSettings
+        {
+            Characters = "@#.", Thresholds = [0, 60, 210], Columns = 6, KeepSourceSize = false, AutoContrast = true,
+            ColorMode = AsciiColorMode.Source, BackgroundArgb = Color.White.ToArgb(),
+            CharacterColors = new() { ['@'] = Color.Maroon.ToArgb(), ['.'] = Color.Lime.ToArgb() }
+        };
+        using var image = ImageFilters.RenderAscii(ramp, manual, out string symbols);
+        if (symbols != "@@##.." || ImageFilters.ToAscii(ramp, manual) != symbols)
+            throw new Exception("Manual thresholds lost inclusive endpoints on light paper.");
+        var recipe = WorkflowJson.Snapshot(new ProcessingRecipe { Steps = [new ProcessingStep
+        {
+            OperationId = ProcessingOperations.Ascii, Ascii = manual
+        }] });
+        using var replay = new WorkflowExecutor().Execute(ramp, recipe);
+        Equal(image, replay);
+        int cellWidth = image.Width / 6;
+        bool ContainsColor(int column, Color color)
+        {
+            for (int x = column * cellWidth; x < (column + 1) * cellWidth; x++)
+                for (int y = 0; y < image.Height; y++)
+                    if (image.GetPixel(x, y).ToArgb() == color.ToArgb()) return true;
+            return false;
+        }
+        if (!ContainsColor(0, Color.Maroon) || !ContainsColor(2, Color.FromArgb(60, 60, 60)) || !ContainsColor(5, Color.Lime))
+            throw new Exception("ASCII color overrides or inherited source ink were lost.");
+        Throws<InvalidDataException>(() => ImageFilters.ToAscii(source, new AsciiSettings { Characters = "@.", Thresholds = [0, 0] }));
+
+        static void Equal(Bitmap expected, Bitmap actual)
+        {
+            if (actual.Size != expected.Size) throw new Exception("ASCII shared grid dimensions differ.");
+            for (int y = 0; y < expected.Height; y++)
+                for (int x = 0; x < expected.Width; x++)
+                    if (expected.GetPixel(x, y).ToArgb() != actual.GetPixel(x, y).ToArgb())
+                        throw new Exception($"ASCII grid mismatch at {x},{y}.");
+        }
+    }
+
+    private static void AsciiContrast()
+    {
+        using var source = new Bitmap(2, 1);
+        source.SetPixel(0, 0, Color.Black);
+        source.SetPixel(1, 0, Color.White);
+        AsciiSettings Colors(Color background, bool invertSource = false, bool invertColors = false) => new()
+        {
+            AutoContrast = true, ColorMode = AsciiColorMode.Source, BackgroundArgb = background.ToArgb(),
+            Columns = 2, Characters = "@.", KeepSourceSize = false, InvertSource = invertSource, InvertColors = invertColors
+        };
+        if (ImageFilters.ToAscii(source, Colors(Color.Black)) != ".@" ||
+            ImageFilters.ToAscii(source, Colors(Color.White)) != "@." ||
+            ImageFilters.ToAscii(source, Colors(Color.White, invertSource: true)) != ".@" ||
+            ImageFilters.ToAscii(source, Colors(Color.Black, invertColors: true)) != ".@")
+            throw new Exception("Auto polarity or the two inversions disagree with the selected background.");
+        using var dark = new Bitmap(1, 1);
+        dark.SetPixel(0, 0, Color.FromArgb(16, 16, 16));
+        using var adjusted = ImageFilters.RenderAscii(dark, Colors(Color.Black), out _);
+        if (!Enumerable.Range(0, adjusted.Width).Any(x => Enumerable.Range(0, adjusted.Height).Any(y => adjusted.GetPixel(x, y).R > 100)))
+            throw new Exception("Dark source glyphs still disappear on black.");
     }
 
     private static void AsciiRender()
@@ -118,8 +200,12 @@ internal static class ImageFilterChecks
         using var source = new Bitmap(48, 24);
         using (var graphics = Graphics.FromImage(source)) graphics.Clear(Color.White);
         const string missingFontSize = "{\"steps\":[{\"operationId\":\"filter.ascii\",\"ascii\":{\"characters\":\"@ \"}}]}";
-        Throws<System.Text.Json.JsonException>(() =>
-            System.Text.Json.JsonSerializer.Deserialize<ProcessingRecipe>(missingFontSize, WorkflowJson.Options));
+        var oldRecipe = System.Text.Json.JsonSerializer.Deserialize<ProcessingRecipe>(missingFontSize, WorkflowJson.Options)!;
+        if (oldRecipe.Steps.Single().Ascii?.FontSize != 10)
+            throw new Exception("ASCII recipes without a font size should keep the original 10 px glyphs.");
+        using var oldResult = new WorkflowExecutor().Execute(source, oldRecipe);
+        using var oldExpected = ImageFilters.RenderAscii(source, characters: "@ ", fontSize: 10);
+        Equal(oldExpected, oldResult);
 
         var newRecipe = WorkflowJson.Snapshot(new ProcessingRecipe { Steps = [new ProcessingStep
         {

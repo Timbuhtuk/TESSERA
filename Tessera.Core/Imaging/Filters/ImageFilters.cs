@@ -1,12 +1,18 @@
 using System.Drawing.Imaging;
 using System.Drawing.Text;
 using System.Runtime.InteropServices;
-using System.Text;
+using Tessera.Core.Workflows;
 
 namespace Tessera.Core.Imaging;
 
 public sealed record AsciiRampPreset(string Name, string Characters);
 public enum AsciiColorMode { Monochrome, Source, Custom }
+
+public readonly record struct AsciiLayout(int Columns, int Rows, int Width, int Height, int CellWidth, int CellHeight)
+{
+    public bool Cramped => Width < Columns * 6L || Height < Rows * 10L;
+    public bool Sparse => Columns < 24 || Rows < 8;
+}
 
 public static class ImageFilters
 {
@@ -112,71 +118,51 @@ public static class ImageFilters
     public static string ToAscii(Bitmap source, int columns, string characters = DefaultAsciiRamp,
         bool invertSource = false, bool dither = false, IProgress<double>? progress = null)
     {
-        var tracking = new ProcessingProgress(progress);
-        var result = ToAsciiWithProgress(source, columns, characters, invertSource, dither, tracking);
-        tracking.Report(1);
-        return result;
-    }
-
-    private static string ToAsciiWithProgress(Bitmap source, int columns, string characters, bool invertSource, bool dither, ProcessingProgress tracking)
-    {
-        ArgumentNullException.ThrowIfNull(source);
-        if (columns < 1)
-            throw new ArgumentOutOfRangeException(nameof(columns), "Ширина ASCII должна быть положительной.");
-        var cell = MeasureAsciiCell(DefaultAsciiFontSize);
-        int rows = CalculateAsciiRows(source.Width, source.Height, columns, cell.Width, cell.Height);
-        return ToAscii(source, columns, rows, characters, invertSource, dither, tracking);
+        if (columns < 1) throw new ArgumentOutOfRangeException(nameof(columns));
+        return ToAscii(source, new AsciiSettings { Columns = columns, KeepSourceSize = false,
+            Characters = characters, InvertSource = invertSource, Dither = dither }, progress);
     }
 
     public static string ToAscii(Bitmap source, string characters = DefaultAsciiRamp,
         bool invertSource = false, bool dither = false, IProgress<double>? progress = null)
-    {
-        var tracking = new ProcessingProgress(progress);
-        var result = ToAsciiWithProgress(source, characters, invertSource, dither, tracking);
-        tracking.Report(1);
-        return result;
-    }
-
-    private static string ToAsciiWithProgress(Bitmap source, string characters, bool invertSource, bool dither, ProcessingProgress tracking)
-    {
-        ArgumentNullException.ThrowIfNull(source);
-        var cell = MeasureAsciiCell(DefaultAsciiFontSize);
-        int columns = Math.Max(1, (int)Math.Round(source.Width / (double)cell.Width));
-        int rows = CalculateAsciiRows(source.Width, source.Height, columns, cell.Width, cell.Height);
-        return ToAscii(source, columns, rows, characters, invertSource, dither, tracking);
-    }
+        => ToAscii(source, new AsciiSettings { Characters = characters, InvertSource = invertSource, Dither = dither }, progress);
 
     public static string ToAsciiPerPixel(Bitmap source, string characters = DefaultAsciiRamp,
         bool invertSource = false, bool dither = false, IProgress<double>? progress = null)
-    {
-        var tracking = new ProcessingProgress(progress);
-        var result = ToAsciiPerPixelWithProgress(source, characters, invertSource, dither, tracking);
-        tracking.Report(1);
-        return result;
-    }
-
-    private static string ToAsciiPerPixelWithProgress(Bitmap source, string characters, bool invertSource, bool dither, ProcessingProgress tracking)
-    {
-        ArgumentNullException.ThrowIfNull(source);
-        return ToAscii(source, source.Width, source.Height, characters, invertSource, dither, tracking);
-    }
+        => ToAscii(source, new AsciiSettings { Characters = characters, InvertSource = invertSource,
+            Dither = dither, PerPixel = true, KeepSourceSize = false }, progress);
 
     public static string ToAsciiAtColumns(Bitmap source, int columns, string characters = DefaultAsciiRamp,
         bool invertSource = false, bool dither = false, IProgress<double>? progress = null)
     {
-        var tracking = new ProcessingProgress(progress);
-        var result = ToAsciiAtColumnsWithProgress(source, columns, characters, invertSource, dither, tracking);
-        tracking.Report(1);
-        return result;
+        if (columns is < 1 or > 512) throw new ArgumentOutOfRangeException(nameof(columns));
+        return ToAscii(source, columns, characters, invertSource, dither, progress);
     }
 
-    private static string ToAsciiAtColumnsWithProgress(Bitmap source, int columns, string characters, bool invertSource, bool dither, ProcessingProgress tracking)
+    public static string ToAscii(Bitmap source, AsciiSettings settings, IProgress<double>? progress = null)
     {
-        ArgumentNullException.ThrowIfNull(source);
-        if (columns is < 1 or > 512) throw new ArgumentOutOfRangeException(nameof(columns));
-        var cell = MeasureAsciiCell(DefaultAsciiFontSize);
-        int rows = CalculateAsciiRows(source.Width, source.Height, columns, cell.Width, cell.Height);
-        return ToAscii(source, columns, rows, characters, invertSource, dither, tracking);
+        ProcessAscii(source, settings, false, out string text, progress);
+        return text;
+    }
+
+    public static AsciiLayout GetAsciiLayout(Size source, AsciiSettings settings)
+    {
+        if (source.Width < 1 || source.Height < 1) throw new ArgumentOutOfRangeException(nameof(source));
+        if (settings.Columns < 0 || settings.FontSize is < 1 or > 256) throw new ArgumentOutOfRangeException(nameof(settings));
+        var cell = MeasureAsciiCell(settings.FontSize);
+        int columns = settings.Columns;
+        if (settings.PerPixel) columns = source.Width;
+        else if (columns == 0)
+            columns = settings.KeepSourceSize || settings.FitAutomaticColumns
+                ? Math.Max(1, (int)Math.Round(source.Width / (double)cell.Width)) : source.Width;
+        if (settings.KeepSourceSize) columns = Math.Min(columns, source.Width);
+        int rows = settings.PerPixel ? source.Height : CalculateAsciiRows(source.Width, source.Height, columns, cell.Width, cell.Height);
+        if (settings.KeepSourceSize) rows = Math.Min(rows, source.Height);
+        long width = settings.KeepSourceSize ? source.Width : (long)columns * cell.Width;
+        long height = settings.KeepSourceSize ? source.Height : (long)rows * cell.Height;
+        if (width > int.MaxValue || height > int.MaxValue)
+            throw new InvalidOperationException("Размер ASCII-изображения превышает размер bitmap.");
+        return new AsciiLayout(columns, rows, (int)width, (int)height, cell.Width, cell.Height);
     }
 
     internal static int CalculateAsciiRows(int width, int height, int columns, int cellWidth, int cellHeight)
@@ -191,23 +177,29 @@ public static class ImageFilters
         bool invertSource = false, bool invertColors = false, AsciiColorMode colorMode = AsciiColorMode.Monochrome,
         int foregroundArgb = -1, int backgroundArgb = unchecked((int)0xFF000000), int columns = 0,
         bool dither = false, IProgress<double>? progress = null, int fontSize = DefaultAsciiFontSize)
-    {
-        var tracking = new ProcessingProgress(progress);
-        var result = RenderAsciiWithProgress(source, keepSourceSize, characters, invertSource, invertColors, colorMode, foregroundArgb, backgroundArgb, columns, dither, fontSize, tracking);
-        tracking.Report(1);
-        return result;
-    }
+        => RenderAscii(source, new AsciiSettings
+        {
+            KeepSourceSize = keepSourceSize, Characters = characters, InvertSource = invertSource,
+            InvertColors = invertColors, ColorMode = colorMode, ForegroundArgb = foregroundArgb,
+            BackgroundArgb = backgroundArgb, Columns = columns, Dither = dither, FontSize = fontSize
+        }, out _, progress);
 
-    private static Bitmap RenderAsciiWithProgress(Bitmap source, bool keepSourceSize, string characters, bool invertSource, bool invertColors, AsciiColorMode colorMode, int foregroundArgb, int backgroundArgb, int columns, bool dither, int fontSize, ProcessingProgress tracking)
+    public static Bitmap RenderAscii(Bitmap source, AsciiSettings settings, out string text, IProgress<double>? progress = null)
+        => ProcessAscii(source, settings, true, out text, progress)!;
+
+    private static Bitmap? ProcessAscii(Bitmap source, AsciiSettings settings, bool render, out string text, IProgress<double>? progress)
     {
         ArgumentNullException.ThrowIfNull(source);
-        if (string.IsNullOrEmpty(characters) || characters.Contains('\r') || characters.Contains('\n'))
-            throw new ArgumentException("Набор ASCII должен содержать символы яркости в одной строке.", nameof(characters));
-        if (!Enum.IsDefined(colorMode)) throw new ArgumentOutOfRangeException(nameof(colorMode));
-        if (columns is < 0 or > 512) throw new ArgumentOutOfRangeException(nameof(columns));
-        if (fontSize is < 1 or > 256) throw new ArgumentOutOfRangeException(nameof(fontSize));
-        return AsciiRenderer.Render(source, ReadArgb(source), keepSourceSize, characters, invertSource,
-            invertColors, colorMode, foregroundArgb, backgroundArgb, columns, dither, tracking, fontSize);
+        ArgumentNullException.ThrowIfNull(settings);
+        if (string.IsNullOrEmpty(settings.Characters) || settings.Characters.Contains('\r') || settings.Characters.Contains('\n'))
+            throw new ArgumentException("Набор ASCII должен содержать символы яркости в одной строке.", nameof(settings));
+        if (!Enum.IsDefined(settings.ColorMode) || render && settings.Columns > 512)
+            throw new ArgumentOutOfRangeException(nameof(settings));
+        settings.ValidateRamp();
+        var layout = GetAsciiLayout(source.Size, settings);
+        if ((long)layout.Rows * layout.Columns + (layout.Rows - 1L) * Environment.NewLine.Length > int.MaxValue)
+            throw new InvalidOperationException("ASCII-текст превышает максимальный размер строки .NET.");
+        return AsciiRenderer.Process(source, ReadArgb(source), layout, settings, render, out text, new ProcessingProgress(progress));
     }
 
     public static Bitmap RenderAscii(string text, int fontSize = DefaultAsciiFontSize, bool invertColors = false)
@@ -268,68 +260,6 @@ public static class ImageFilters
         return RenderAscii(text, width, height, DefaultAsciiFontSize, invertColors);
     }
 
-    private static string ToAscii(Bitmap source, int columns, int rows, string characters, bool invertSource, bool dither)
-        => ToAscii(source, columns, rows, characters, invertSource, dither, progress: null);
-
-    private static string ToAscii(Bitmap source, int columns, int rows, string characters, bool invertSource, bool dither, IProgress<double>? progress = null)
-    {
-        var tracking = new ProcessingProgress(progress);
-        var result = ToAsciiWithProgress(source, columns, rows, characters, invertSource, dither, tracking);
-        tracking.Report(1);
-        return result;
-    }
-
-    private static string ToAsciiWithProgress(Bitmap source, int columns, int rows, string characters, bool invertSource, bool dither, ProcessingProgress tracking)
-    {
-        int progressRows0 = 0;
-        if (string.IsNullOrEmpty(characters) || characters.Contains('\r') || characters.Contains('\n'))
-            throw new ArgumentException("Набор ASCII должен содержать символы яркости в одной строке.", nameof(characters));
-        long characterCount = (long)rows * columns + (long)Math.Max(0, rows - 1) * Environment.NewLine.Length;
-        if (characterCount > int.MaxValue)
-            throw new InvalidOperationException("ASCII-текст превышает максимальный размер строки .NET.");
-
-        int[] pixels = ReadArgb(source);
-        var text = new StringBuilder((int)characterCount);
-        for (int y = 0; y < rows; y++)
-        {
-            int y0 = y * source.Height / rows;
-            int y1 = Math.Max(y0 + 1, (y + 1) * source.Height / rows);
-            for (int x = 0; x < columns; x++)
-            {
-                int x0 = x * source.Width / columns;
-                int x1 = Math.Max(x0 + 1, (x + 1) * source.Width / columns);
-                double brightness = 0;
-                double coverage = 0;
-                for (int e = y0; e < Math.Min(y1, source.Height); e++)
-                    for (int f = x0; f < Math.Min(x1, source.Width); f++)
-                    {
-                        int argb = pixels[e * source.Width + f];
-                        double alpha = ((uint)argb >> 24) / 255.0;
-                        if (alpha <= 0) continue;
-                        double value = ColorWeights.GetNormalizedBrightness(argb & 0xFFFFFF);
-                        brightness += (invertSource ? 1 - value : value) * alpha;
-                        coverage += alpha;
-                    }
-                if (coverage <= 0)
-                {
-                    text.Append(GetMinimumFiller(characters));
-                    continue;
-                }
-                double tone = brightness / coverage;
-                if (dither) tone = AsciiDither.Adjust(tone, x, y, 1.0 / Math.Max(1, characters.Length - 1));
-                int index = (int)Math.Round(tone * (characters.Length - 1));
-                text.Append(characters[Math.Clamp(index, 0, characters.Length - 1)]);
-            }
-            if (y + 1 < rows) text.AppendLine();
-
-            tracking.Report((0 + Interlocked.Increment(ref progressRows0) / (double)rows) / 1.0);
-        }
-        return text.ToString();
-    }
-
-    private static char GetMinimumFiller(string characters)
-        => characters.Contains(' ') ? ' ' : characters[^1];
-
     private static Bitmap RenderAscii(string text, int width, int height, int fontSize, bool invertColors)
     {
         string normalized = text.Replace("\r\n", "\n").Replace('\r', '\n');
@@ -356,7 +286,12 @@ public static class ImageFilters
         }
     }
 
+    private static readonly Lazy<(int Width, int Height)> DefaultCell = new(() => MeasureCell(DefaultAsciiFontSize));
+
     internal static (int Width, int Height) MeasureAsciiCell(int fontSize)
+        => fontSize == DefaultAsciiFontSize ? DefaultCell.Value : MeasureCell(fontSize);
+
+    private static (int Width, int Height) MeasureCell(int fontSize)
     {
         using var font = new Font(FontFamily.GenericMonospace, fontSize, FontStyle.Regular, GraphicsUnit.Pixel);
         using var format = (StringFormat)StringFormat.GenericTypographic.Clone();
