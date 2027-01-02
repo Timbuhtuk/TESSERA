@@ -111,13 +111,17 @@ internal static class ToolImprovementsChecks
             foreach (var box in document.Descendants().Where(e => e.Name.LocalName == "CheckBox"))
             {
                 string? hint = box.Attribute("ToolTip")?.Value;
-                bool structuredHint = box.Elements().Any(e => e.Name.LocalName == "CheckBox.ToolTip" && !string.IsNullOrWhiteSpace(e.Value));
+                hint ??= box.Elements()
+                    .Where(element => element.Name.LocalName == "CheckBox.ToolTip")
+                    .SelectMany(element => element.DescendantsAndSelf())
+                    .Select(element => (string?)element.Attribute("Text") ?? (string?)element.Attribute("Content") ?? element.Value)
+                    .FirstOrDefault(value => !string.IsNullOrWhiteSpace(value));
                 string name = box.Attributes().FirstOrDefault(a => a.Name.LocalName == "Name")?.Value ?? "(unnamed)";
                 string? authoredInCode = codeFiles.SelectMany(file => File.ReadLines(file).Where(line =>
                     line.Contains(name + ".ToolTip =") && !line.Contains("= null")).Select(line => Path.GetFileName(file) + ": " + line.Trim())).FirstOrDefault();
-                Require(!string.IsNullOrWhiteSpace(hint) || structuredHint || authoredInCode is not null,
+                Require(!string.IsNullOrWhiteSpace(hint) || authoredInCode is not null,
                     $"Checkbox {name} in {path} has neither a XAML tooltip nor a runtime assignment");
-                inventory.Add(new { file = Path.GetRelativePath(root, path), name, tooltip = hint ?? authoredInCode ?? box.Value });
+                inventory.Add(new { file = Path.GetRelativePath(root, path), name, tooltip = hint ?? authoredInCode });
             }
         }
         Require(inventory.Count >= 17, "Checkbox inventory unexpectedly omitted application surfaces");
