@@ -282,12 +282,37 @@ try
         using (var expected = ImageFilters.RenderAscii(source, true, ImageFilters.AsciiRampPresets[2].Characters, true, true))
         using (var rendered = new Bitmap(asciiImage))
             EqualPixels(expected, rendered);
-        string perPixelPath = Path.Combine(directory, "current-ascii-per-pixel.png");
-        ExpectSuccess(["ascii", sourcePath, "-o", perPixelPath, "--mode", "per-pixel", "--preset", "blocks"]);
+        string gridReport = ExpectSuccess(["ascii", sourcePath, "--text-output", asciiText, "--image-output", asciiImage,
+            "--characters", "@.", "--columns", "40", "--font-size", "13", "--natural-size", "--dither", "--color-mode", "source",
+            "--auto-contrast", "--overwrite", "--json"]);
         using (var source = new Bitmap(sourcePath))
-        using (var expected = ImageFilters.RenderAscii(source, false, ImageFilters.AsciiRampPresets[3].Characters))
+        using (var report = JsonDocument.Parse(gridReport))
+        using (var image = new Bitmap(asciiImage))
+        {
+            var options = new AsciiSettings { Characters = "@.", Columns = 40, KeepSourceSize = false, Dither = true,
+                ColorMode = AsciiColorMode.Source, AutoContrast = true, FontSize = 13 };
+            using var expected = ImageFilters.RenderAscii(source, options, out string grid);
+            EqualPixels(expected, image);
+            var data = report.RootElement;
+            Require(grid == File.ReadAllText(asciiText) && data.GetProperty("actualColumns").GetInt32() == 40 &&
+                data.GetProperty("rows").GetInt32() == grid.Split(Environment.NewLine).Length &&
+                data.GetProperty("width").GetInt32() == image.Width && data.GetProperty("height").GetInt32() == image.Height,
+                "ASCII text, image and JSON did not share the same font-aware grid.");
+        }
+
+        string perPixelPath = Path.Combine(directory, "current-ascii-per-pixel.png");
+        string perPixelText = Path.ChangeExtension(perPixelPath, ".txt");
+        ExpectSuccess(["ascii", sourcePath, "--image-output", perPixelPath, "--text-output", perPixelText,
+            "--mode", "per-pixel", "--preset", "blocks"]);
+        using (var source = new Bitmap(sourcePath))
         using (var rendered = new Bitmap(perPixelPath))
+        {
+            string text = File.ReadAllText(perPixelText);
+            Require(text.Split(Environment.NewLine).Length == source.Height &&
+                text.Split(Environment.NewLine).All(line => line.Length == source.Width), "Per-pixel grid differs from source.");
+            using var expected = ImageFilters.RenderAscii(text);
             EqualPixels(expected, rendered);
+        }
 
         foreach (string command in new[] { "monochrome", "smooth-colors", "replace-color", "palette-info", "ascii" })
             Require(Run([command, "--help"]).Code == 0, $"Help missing for {command}");

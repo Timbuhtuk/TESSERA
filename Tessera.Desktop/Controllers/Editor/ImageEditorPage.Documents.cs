@@ -67,10 +67,12 @@ public partial class ImageEditorPage
 
     internal void ClearDisplayedResult()
     {
+        Tools.ClearRenderedGrid();
         Preview.ClearDisplayedLivePreview();
         resultPreview.Image = null;
         _downscaledResult?.Dispose(); _downscaledResult = null;
         _resultStale = _resultPreservesTransparency = _resultIsAlignment = false;
+        Preview.RefreshComparisonStages();
         resultCaption.Text = Localization.Text("Result");
         processingLog.Clear();
     }
@@ -78,9 +80,12 @@ public partial class ImageEditorPage
     internal void SelectGeneration(GenerationEntry generation)
     {
         if (_activeSource is null || !_activeSource.Generations.Contains(generation)) return;
+        Tools.ClearRenderedGrid();
         Preview.ClearDisplayedLivePreview();
         var output = ImageLibrary.ReadBitmap(Host._library.ResultPath(_activeSource, generation));
         if (generation.OperationId != ProcessingOperations.Macro) Tools.RestoreSettings(generation.Settings);
+        if (generation.IconOperationId == ProcessingOperations.Ascii && generation.AppliedRecipe?.Steps is [{ Ascii: { } ascii }])
+            Tools.RestoreAsciiSettings(ascii);
         History.WithSelectionPaused(() =>
         {
             sourcePreview.Image = null;
@@ -96,6 +101,7 @@ public partial class ImageEditorPage
             generationStrip.SelectedItem = generation;
             generationStrip.ScrollIntoView(generation);
         });
+        Preview.RefreshComparisonStages(reload: true);
         ProcessingBasis = 1;
         SyncProcessingSelection();
         Preview.UpdateSourcePreview();

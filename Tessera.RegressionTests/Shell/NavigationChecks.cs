@@ -97,7 +97,7 @@ internal static class NavigationChecks
                     ("colorToolsMenu", new[] { "colorMenuItem", "smoothingMenuItem", "channelMenuItem", "infoMenuItem" }),
                     ("filtersToolsMenu", new[] { "monochromeMenuItem", "sharpenMenuItem", "asciiMenuItem", "removeBackgroundMenuItem" }),
                     ("materialsToolsMenu", new[] { "materialMapsMenuItem", "rebuildMaterialMapsMenuItem", "inspectTilesMenuItem" }),
-                    ("experimentalToolsMenu", new[] { "silhouetteVolumeMenuItem" })
+                    ("experimentalToolsMenu", new[] { "silhouetteVolumeMenuItem", "presetBlendMenuItem" })
                 })
                     Require(Get<MenuItem>(group).Items.Count == commands.Length &&
                         commands.All(name => Get<MenuItem>(group).Items.Contains(Get<MenuItem>(name))), "Tools category lost a command: " + group);

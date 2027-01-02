@@ -23,6 +23,7 @@ public static class ProcessingOperations
     public const string AdjustChannel = "color.channel.adjust";
     public const string RemoveBackground = "background.remove";
     public const string FinalistReduce = "image.finalist.reduce";
+    public const string PresetBlend = "image.preset-blend";
     public const string Macro = "macro.apply";
 }
 
@@ -42,6 +43,7 @@ public sealed class ProcessingStep
     public BackgroundSettings? Background { get; init; }
     public FinalistMode? FinalistMode { get; init; }
     public int? FinalistFactor { get; init; }
+    public PresetBlendSettings? PresetBlend { get; init; }
 }
 
 public sealed class ResizeFactorSettings
@@ -79,10 +81,16 @@ public sealed class ResizeFactorSettings
 
 public sealed class AsciiSettings
 {
-    [System.Text.Json.Serialization.JsonRequired]
+    public AsciiSettings() { }
+
+    [System.Text.Json.Serialization.JsonConstructor]
+    private AsciiSettings(int fontSize = 10) => FontSize = fontSize;
+
     public int FontSize { get; init; } = ImageFilters.DefaultAsciiFontSize;
     public string Characters { get; init; } = ImageFilters.DefaultAsciiRamp;
     public bool KeepSourceSize { get; init; } = true;
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool FitAutomaticColumns { get; init; }
     public bool InvertSource { get; init; }
     public bool InvertColors { get; init; }
     public AsciiColorMode ColorMode { get; init; }
@@ -90,6 +98,24 @@ public sealed class AsciiSettings
     public int BackgroundArgb { get; init; } = unchecked((int)0xFF000000);
     public int Columns { get; init; }
     public bool Dither { get; init; }
+    public bool PerPixel { get; init; }
+    public bool AutoContrast { get; init; }
+    public int[]? Thresholds { get; init; }
+    public Dictionary<char, int>? CharacterColors { get; init; }
+
+    internal void ValidateRamp()
+    {
+        if (Thresholds is { } levels)
+        {
+            if (levels.Length != Characters.Length || levels.Length == 0 || levels[0] != 0)
+                throw new InvalidDataException("ASCII thresholds must start at zero and match the character list.");
+            for (int q = 1; q < levels.Length; q++)
+                if (levels[q] <= levels[q - 1] || levels[q] > 255)
+                    throw new InvalidDataException("ASCII thresholds must increase strictly within 0..255.");
+        }
+        if (CharacterColors is not null && CharacterColors.Keys.Any(c => !Characters.Contains(c)))
+            throw new InvalidDataException("ASCII color overrides must refer to characters in the ramp.");
+    }
 }
 
 public sealed class SharpenSettings

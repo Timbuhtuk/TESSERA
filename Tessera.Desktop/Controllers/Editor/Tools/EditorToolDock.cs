@@ -60,13 +60,14 @@ internal sealed partial class EditorToolDock
             "info" => (760, [_editor.infoToolGroup]),
             "monochrome" => (300, [_editor.monochromeToolGroup]),
             "sharpen" => (390, [_editor.sharpenToolGroup]),
-            "ascii" => (640, [_editor.asciiToolGroup]),
+            "ascii" => (770, [_editor.asciiToolGroup]),
             "macros" => (460, [_editor.History.MacrosGroup]),
             "contours" => (580, [_editor.contourToolGroup]),
             "gridLens" => (450, [_editor.Preview.GridLensGroup]),
             "tileHeatmapLens" => (560, [_editor.Preview.TileHeatmapLensGroup]),
             TileAtlasPage.ToolKey => (620, [_editor.Atlas.SettingsGroup]),
             SilhouetteVolumeTool.ToolKey => (560, [_editor.Silhouette.SettingsGroup]),
+            EditorTools.PresetBlendToolKey => (425, [_editor.Tools.PresetBlendGroup]),
             _ => throw new ArgumentOutOfRangeException(nameof(key))
         };
         _toolDefinitions.Add(key, new ToolDefinition(title, tool.Height, tool.Groups));

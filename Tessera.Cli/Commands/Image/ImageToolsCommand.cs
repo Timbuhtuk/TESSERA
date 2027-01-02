@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Tessera.Core.Imaging;
+using Tessera.Core.Workflows;
 
 namespace Tessera.Cli;
 
@@ -105,14 +106,15 @@ internal static partial class ImageToolsCommand
           --preset VALUE         standard, detailed, minimal, blocks (standard).
           --characters TEXT      Собственная шкала яркости в одну строку.
           --invert-source        Инвертировать яркость при выборе символов.
-          --invert-render        Чёрный текст на белом фоне вместо белого на чёрном.
+          --invert-render        Поменять местами цвета фона и символов только в PNG.
           --columns N            Ширина ASCII: 0 — авто, 1–512; только fit.
           --natural-size         Размер PNG по символьной сетке; только fit.
-          --color-mode V         monochrome, source, custom (monochrome); только PNG.
+          --color-mode V         monochrome, source, custom (monochrome).
           --foreground #RRGGBB   Цвет символов для custom (white).
           --background #RRGGBB   Цвет фона для source/custom (black).
+          --auto-contrast        Подобрать направление рампы и контраст по цветам текста и фона.
           --dither               Упорядоченный дизеринг символов.
-          --font-size N          Размер шрифта PNG: 1–256 (16).
+          --font-size N          Размер шрифта для сетки TXT и PNG, 1–256 (16).
           --overwrite            Разрешить замену результатов.
           --json                 Отчёт JSON.
           -h, --help             Эта справка.
@@ -352,7 +354,7 @@ internal static partial class ImageToolsCommand
             var parsed = Parse(args,
                 ["--input", "--output", "--text-output", "--image-output", "--mode", "--preset", "--characters",
                     "--columns", "--color-mode", "--foreground", "--background", "--font-size"],
-                ["--invert-source", "--invert-render", "--natural-size", "--dither", "--overwrite", "--json"]);
+                ["--invert-source", "--invert-render", "--natural-size", "--auto-contrast", "--dither", "--overwrite", "--json"]);
             string mode = parsed.Choice("--mode", "fit", "fit", "per-pixel");
             string characters = GetAsciiCharacters(parsed);
             var (textTarget, imageTarget) = GetAsciiOutputs(parsed);
@@ -372,29 +374,37 @@ internal static partial class ImageToolsCommand
             if (imageTarget is not null && mode == "per-pixel" && source.Width > 512)
                 throw new CliUsageException("PNG в режиме per-pixel поддерживает ширину до 512 пикселей.");
             var timer = Stopwatch.StartNew();
-            string text = mode == "fit"
-                ? columns == 0 ? ImageFilters.ToAscii(source, characters, parsed.Flag("--invert-source"), parsed.Flag("--dither"))
-                    : ImageFilters.ToAsciiAtColumns(source, columns, characters, parsed.Flag("--invert-source"), parsed.Flag("--dither"))
-                : ImageFilters.ToAsciiPerPixel(source, characters, parsed.Flag("--invert-source"), parsed.Flag("--dither"));
-            if (textTarget is not null) SaveText(textTarget, text, parsed.Flag("--overwrite"));
+            var settings = new AsciiSettings
+            {
+                Characters = characters, FontSize = fontSize, Columns = columns,
+                AutoContrast = parsed.Flag("--auto-contrast"),
+                KeepSourceSize = mode == "fit" && !parsed.Flag("--natural-size"), PerPixel = mode == "per-pixel",
+                InvertSource = parsed.Flag("--invert-source"), InvertColors = parsed.Flag("--invert-render"),
+                ForegroundArgb = foreground, BackgroundArgb = background, Dither = parsed.Flag("--dither"),
+                ColorMode = color switch
+                {
+                    "source" => AsciiColorMode.Source,
+                    "custom" => AsciiColorMode.Custom,
+                    _ => AsciiColorMode.Monochrome
+                }
+            };
+            var layout = ImageFilters.GetAsciiLayout(source.Size, settings);
+            string text;
             if (imageTarget is not null)
             {
-                using var image = ImageFilters.RenderAscii(source, mode == "fit" && !parsed.Flag("--natural-size"), characters,
-                    parsed.Flag("--invert-source"), parsed.Flag("--invert-render"), color switch
-                    {
-                        "source" => AsciiColorMode.Source,
-                        "custom" => AsciiColorMode.Custom,
-                        _ => AsciiColorMode.Monochrome
-                    }, foreground, background, mode == "per-pixel" ? source.Width : columns,
-                    parsed.Flag("--dither"), fontSize: fontSize);
+                using var image = ImageFilters.RenderAscii(source, settings, out text);
                 CliApplication.SaveImage(image, imageTarget, parsed.Flag("--overwrite"));
             }
+            else text = ImageFilters.ToAscii(source, settings);
+            if (textTarget is not null) SaveText(textTarget, text, parsed.Flag("--overwrite"));
             timer.Stop();
             if (parsed.Flag("--json"))
                 output.WriteLine(Json(new
                 {
                     process = "ascii", input = parsed.Input, textOutput = textTarget, imageOutput = imageTarget,
                     mode, characters, columns, colorMode = color, foreground, background, fontSize,
+                    actualColumns = layout.Columns, rows = layout.Rows, width = layout.Width, height = layout.Height,
+                    autoContrast = settings.AutoContrast,
                     naturalSize = parsed.Flag("--natural-size"), dither = parsed.Flag("--dither"),
                     invertSource = parsed.Flag("--invert-source"), invertRender = parsed.Flag("--invert-render"),
                     elapsedSeconds = timer.Elapsed.TotalSeconds

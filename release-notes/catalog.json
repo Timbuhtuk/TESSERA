@@ -3,6 +3,17 @@
     {
       "version": "next",
       "title": {
+        "ru": "Новый ASCII и «Сделать красиво»",
+        "en": "Updated ASCII and Make it pretty"
+      },
+      "notes": {
+        "ru": "- В ASCII можно вручную задавать пороги яркости и цвета отдельных символов, сравнивать предпросмотр с предыдущими этапами и экспортировать одну и ту же сетку в TXT и PNG. Старые рецепты ASCII сохраняют исходный размер символов.\n- В разделе «Экспериментальное» появился инструмент «Сделать красиво». Настройте резкость, степень сжатия, число цветов и пропорцию между «Связностью» и Median Cut. Результат и параметры сохраняются в истории и доступны в макросах.\n- В истории результатов расстояние между ветками по вертикали и между карточками по горизонтали составляет 18 пикселей.",
+        "en": "- Set manual brightness thresholds and colors for individual ASCII characters, compare the preview with earlier stages, and export the same grid in TXT and PNG. Older ASCII recipes retain their original glyph size.\n- Experimental → Make it pretty adds controls for sharpness, reduction factor, output colors, and the blend between Connectivity and Median Cut. Results and settings are saved in history and can be replayed as macros.\n- Result history uses an 18-pixel gap between both branches and adjacent cards."
+      }
+    },
+    {
+      "version": "3.5.0",
+      "title": {
         "ru": "Новая навигация в настройках",
         "en": "New settings navigation"
       },

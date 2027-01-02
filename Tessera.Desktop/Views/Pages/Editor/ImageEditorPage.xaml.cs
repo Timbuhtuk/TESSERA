@@ -41,6 +41,7 @@ public partial class ImageEditorPage : Page
         Tools.InitializeSizeFactor();
         Tools.InitializeChannelTool();
         Tools.InitializeFinalistTool();
+        Tools.InitializePresetBlendTool();
         Tools.InitializeConnectedPalette();
         Preview.InitializeGridLens();
         Preview.InitializeTileHeatmapLens();

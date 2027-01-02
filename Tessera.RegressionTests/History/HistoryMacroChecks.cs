@@ -85,6 +85,11 @@ internal static class HistoryMacroChecks
         var state = new BranchPresentation(); var layout = HistoryBranchLayout.Build(entries, state);
         Require(layout.Bounds[a.Id].Y == layout.Bounds[b.Id].Y && layout.Bounds[b.Id].Y == layout.Bounds[c.Id].Y, "Continuation did not stay in its row.");
         Require(layout.Bounds[d.Id].Y > layout.Bounds[c.Id].Y && layout.Bounds[d.Id].Y == layout.Bounds[e.Id].Y, "Sibling branch was flattened.");
+        double gap = layout.Bounds[b.Id].Left - layout.Bounds[a.Id].Right;
+        Require(gap == 18 && layout.Bounds[d.Id].Top - layout.Bounds[c.Id].Bottom == gap &&
+            layout.Bounds[f.Id].Top - layout.Bounds[d.Id].Bottom == gap, "Branch gaps differ from the horizontal card gap.");
+        Require(layout.RootBounds[a.Id] == (layout.Bounds[a.Id].Top, layout.Bounds[d.Id].Bottom),
+            "Branch drop bounds do not include exactly the occupied rows.");
         layout.Promote(d.Id, state); layout = HistoryBranchLayout.Build(entries, state);
         Require(layout.Roots.SequenceEqual(new[] { a.Id, d.Id, f.Id }) && layout.Bounds[d.Id].X == layout.Bounds[a.Id].X && layout.Bounds[e.Id].X > layout.Bounds[d.Id].X, "Promotion lost subtree or root position.");
         Require(d.ParentGenerationId == b.Id && e.ParentGenerationId == d.Id && !string.IsNullOrWhiteSpace(d.PresentationHint), "Promotion rewrote provenance.");
@@ -188,6 +193,8 @@ internal static class HistoryMacroChecks
             var active = Get<SourceEntry>(window, "_activeSource");
             var selected = active.Generations[4]; Invoke(window, "PromoteHistoryBranch", selected, (int?)null); Pump();
             Require(strip.CardBounds[5].X == strip.CardBounds[1].X && selected.ParentGenerationId is not null, "Editor promotion lost real parent.");
+            Require(strip.CardBounds[5].Top - strip.CardBounds[1].Bottom == strip.CardBounds[1].Left - strip.CardBounds[0].Right,
+                "The promoted branch gap differs from the source-to-result gap.");
             Require(strip.CardBounds[0].X < strip.CardBounds[1].X && strip.Connections.Count > active.Generations.Count - 1,
                 "Source root is not connected to the result branches.");
             var row = Get<RowDefinition>(window, "trayHeight"); row.Height = new GridLength(300); Invoke(window, "CommitTrayHeight"); Pump();

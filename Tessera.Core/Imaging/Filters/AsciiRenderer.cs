@@ -2,6 +2,8 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Drawing.Text;
 using System.Runtime.InteropServices;
+using System.Text;
+using Tessera.Core.Workflows;
 
 namespace Tessera.Core.Imaging;
 
@@ -16,51 +18,35 @@ internal static class AsciiRenderer
         public double[] Shape { get; } = new double[SampleSide * SampleSide];
         public double[] Ink { get; } = new double[SampleSide * SampleSide];
 
-        public Glyph(Bitmap image) => Image = image;
+        public char Character { get; }
+        public Glyph(char character, Bitmap image) => (Character, Image) = (character, image);
         public void Dispose() => Image.Dispose();
     }
 
-    public static Bitmap Render(Bitmap source, int[] pixels, bool keepSourceSize, string characters,
-        bool invertSource, bool invertColors, AsciiColorMode colorMode, int foregroundArgb,
-        int backgroundArgb, int requestedColumns, bool dither)
-        => Render(source, pixels, keepSourceSize, characters, invertSource, invertColors, colorMode, foregroundArgb, backgroundArgb, requestedColumns, dither, progress: null);
-
-    public static Bitmap Render(Bitmap source, int[] pixels, bool keepSourceSize, string characters,
-        bool invertSource, bool invertColors, AsciiColorMode colorMode, int foregroundArgb,
-        int backgroundArgb, int requestedColumns, bool dither, IProgress<double>? progress = null, int fontSize = ImageFilters.DefaultAsciiFontSize)
+    // Both outputs consume the same glyph decision, including shape, transparency and dithering.
+    public static Bitmap? Process(Bitmap source, int[] pixels, AsciiLayout layout, AsciiSettings settings,
+        bool render, out string text, ProcessingProgress tracking)
     {
-        var tracking = new ProcessingProgress(progress);
-        var result = RenderWithProgress(source, pixels, keepSourceSize, characters, invertSource, invertColors, colorMode, foregroundArgb, backgroundArgb, requestedColumns, dither, fontSize, tracking);
-        tracking.Report(1);
-        return result;
-    }
-
-    private static Bitmap RenderWithProgress(Bitmap source, int[] pixels, bool keepSourceSize, string characters, bool invertSource, bool invertColors, AsciiColorMode colorMode, int foregroundArgb, int backgroundArgb, int requestedColumns, bool dither, int fontSize, ProcessingProgress tracking)
-    {
-        int progressRows0 = 0;
-        using var font = new Font(FontFamily.GenericMonospace, fontSize,
-            FontStyle.Regular, GraphicsUnit.Pixel);
+        var (columns, rows, width, height, cellWidth, cellHeight) = layout;
+        using var font = new Font(FontFamily.GenericMonospace, settings.FontSize, FontStyle.Regular, GraphicsUnit.Pixel);
         using var format = (StringFormat)StringFormat.GenericTypographic.Clone();
         format.FormatFlags |= StringFormatFlags.NoWrap | StringFormatFlags.MeasureTrailingSpaces;
-        var cell = ImageFilters.MeasureAsciiCell(fontSize);
-        int cellWidth = cell.Width, cellHeight = cell.Height;
-
-        int columns = requestedColumns > 0 ? requestedColumns : keepSourceSize
-            ? Math.Max(1, (int)Math.Round(source.Width / (double)cellWidth)) : source.Width;
-        if (keepSourceSize) columns = Math.Min(columns, source.Width);
-        int rows = ImageFilters.CalculateAsciiRows(source.Width, source.Height, columns, cellWidth, cellHeight);
-        if (keepSourceSize) rows = Math.Min(rows, source.Height);
-        long width = keepSourceSize ? source.Width : (long)columns * cellWidth;
-        long height = keepSourceSize ? source.Height : (long)rows * cellHeight;
-        if (width > int.MaxValue || height > int.MaxValue)
-            throw new InvalidOperationException("Размер ASCII-изображения превышает размер bitmap.");
-
+        var grid = new StringBuilder(rows * columns + (rows - 1) * Environment.NewLine.Length);
+        var colorMode = settings.ColorMode;
+        int background = colorMode == AsciiColorMode.Monochrome ? Color.Black.ToArgb() : settings.BackgroundArgb;
+        double paper = Brightness(background);
+        double ink = Brightness(settings.ForegroundArgb);
+        bool darkInk = settings.AutoContrast && (colorMode == AsciiColorMode.Custom && Math.Abs(ink - paper) >= 0.18
+            ? ink < paper : paper > 0.5);
+        bool reverse = darkInk && settings.Thresholds is null;
+        bool invertSource = settings.InvertSource ^ reverse;
+        bool invertColors = settings.InvertColors;
         var glyphs = new List<Glyph>();
         Bitmap? result = null;
         try
         {
             // Rasterize the actual output font: a hand-ordered ramp is not a reliable ink-density scale.
-            foreach (char character in characters.Distinct())
+            foreach (char character in settings.Characters.Distinct())
                 glyphs.Add(CreateGlyph(character, font, format, cellWidth, cellHeight, invertColors));
             using var blank = CreateGlyph(' ', font, format, cellWidth, cellHeight, invertColors);
             double maximumDensity = Math.Max(0.000001, glyphs.Max(glyph => glyph.Density));
@@ -76,13 +62,28 @@ internal static class AsciiRenderer
             for (int q = 1; q < densities.Length; q++)
                 ditherStep = Math.Max(ditherStep, densities[q] - densities[q - 1]);
 
-            result = new Bitmap((int)width, (int)height, PixelFormat.Format24bppRgb);
-            using var output = Graphics.FromImage(result);
-            output.Clear(colorMode == AsciiColorMode.Monochrome
-                ? (invertColors ? Color.White : Color.Black) : Color.FromArgb(backgroundArgb));
-            output.CompositingMode = CompositingMode.SourceCopy;
-            output.InterpolationMode = InterpolationMode.NearestNeighbor;
-            output.PixelOffsetMode = PixelOffsetMode.Half;
+            Glyph[]? manual = null;
+            if (settings.Thresholds is { } levels)
+            {
+                var byCharacter = glyphs.ToDictionary(g => g.Character);
+                manual = new Glyph[256];
+                for (int q = 0; q < levels.Length; q++)
+                {
+                    int end = q + 1 < levels.Length ? levels[q + 1] : manual.Length;
+                    Array.Fill(manual, byCharacter[settings.Characters[q]], levels[q], end - levels[q]);
+                }
+                ditherStep = 1d / Math.Max(1, levels.Length - 1);
+            }
+
+            if (render) result = new Bitmap(width, height, PixelFormat.Format24bppRgb);
+            using var output = result is null ? null : Graphics.FromImage(result);
+            if (output is not null)
+            {
+                output.Clear(Color.FromArgb(background));
+                output.CompositingMode = CompositingMode.SourceCopy;
+                output.InterpolationMode = InterpolationMode.NearestNeighbor;
+                output.PixelOffsetMode = PixelOffsetMode.Half;
+            }
             var target = new double[SampleSide * SampleSide];
             var coverage = new double[target.Length];
             var flatGlyphs = new Glyph?[4096];
@@ -96,29 +97,44 @@ internal static class AsciiRenderer
                     int right = (int)((long)(x + 1) * width / columns);
                     double mean = SampleCell(pixels, source.Width, source.Height, x, y, columns, rows,
                         invertSource, target, coverage);
-                    double tone = dither ? AsciiDither.Adjust(mean, x, y, ditherStep) : mean;
+                    // Source ink and coverage both attenuate midtones. Compensate only in automatic mode.
+                    double tone = mean;
+                    if (settings.AutoContrast && colorMode == AsciiColorMode.Source && manual is null && tone > 0)
+                        tone = Math.Sqrt(tone);
+                    if (settings.Dither) tone = AsciiDither.Adjust(tone, x, y, ditherStep);
                     Glyph glyph;
                     if (mean < 0) glyph = blank;
+                    else if (manual is not null) glyph = manual[(int)Math.Round(tone * 255)];
                     else if (columns == source.Width && rows == source.Height)
                     {
                         int toneIndex = Math.Clamp((int)Math.Round(tone * (flatGlyphs.Length - 1)), 0, flatGlyphs.Length - 1);
                         glyph = flatGlyphs[toneIndex] ??= FindGlyph(glyphs, mean, tone, target, coverage, maximumDensity);
                     }
                     else glyph = FindGlyph(glyphs, mean, tone, target, coverage, maximumDensity);
+                    grid.Append(glyph.Character);
+                    if (output is null) continue;
+
                     var destination = new Rectangle(left, top, right - left, bottom - top);
-                    if (colorMode == AsciiColorMode.Monochrome)
+                    int foreground = Color.White.ToArgb();
+                    bool overridden = settings.CharacterColors?.TryGetValue(glyph.Character, out foreground) == true;
+                    if (!overridden && colorMode == AsciiColorMode.Monochrome)
                         output.DrawImage(glyph.Image, destination, 0, 0, cellWidth, cellHeight, GraphicsUnit.Pixel);
                     else
                     {
-                        int foreground = colorMode == AsciiColorMode.Custom ? foregroundArgb :
-                            SampleSourceColor(pixels, source.Width, source.Height, x, y, columns, rows, glyph.Ink);
-                        DrawColoredGlyph(output, glyph.Image, destination, foreground, backgroundArgb);
+                        if (!overridden)
+                        {
+                            foreground = colorMode == AsciiColorMode.Custom ? settings.ForegroundArgb :
+                                SampleSourceColor(pixels, source.Width, source.Height, x, y, columns, rows, glyph.Ink);
+                            if (settings.AutoContrast) foreground = ImproveContrast(foreground, background, darkInk);
+                        }
+                        DrawColoredGlyph(output, glyph.Image, destination, foreground, background);
                     }
                 }
-
-                tracking.Report((0 + Interlocked.Increment(ref progressRows0) / (double)rows) / 1.0);
+                if (y + 1 < rows) grid.AppendLine();
+                tracking.Report((y + 1d) / rows);
             }
-            Bitmap completed = result;
+            text = grid.ToString();
+            Bitmap? completed = result;
             result = null;
             return completed;
         }
@@ -131,6 +147,20 @@ internal static class AsciiRenderer
             result?.Dispose();
             foreach (var glyph in glyphs) glyph.Dispose();
         }
+    }
+
+    private static double Brightness(int argb) => ColorWeights.GetNormalizedBrightness(argb & 0xFFFFFF);
+
+    private static int ImproveContrast(int foreground, int background, bool darkInk)
+    {
+        double ink = Brightness(foreground), paper = Brightness(background);
+        double endpoint = darkInk ? 0 : 1;
+        double target = paper + (endpoint - paper) * 0.46;
+        if (darkInk ? ink <= target : ink >= target) return foreground;
+        double amount = (target - ink) / (endpoint - ink);
+        var color = Color.FromArgb(foreground);
+        int Blend(int channel) => (int)Math.Round(channel + (endpoint * 255 - channel) * amount);
+        return Color.FromArgb(Blend(color.R), Blend(color.G), Blend(color.B)).ToArgb();
     }
 
     private static int SampleSourceColor(int[] pixels, int width, int height, int x, int y, int columns, int rows,
@@ -209,9 +239,12 @@ internal static class AsciiRenderer
             }
             finally { image.UnlockBits(bits); }
 
-            var glyph = new Glyph(image);
+            // Always measure white ink on black so render inversion cannot change a glyph decision.
+            if (inverted)
+                for (int q = 0; q < pixels.Length; q++) pixels[q] ^= 0xFFFFFF;
+            var glyph = new Glyph(character, image);
             var coverage = new double[glyph.Shape.Length];
-            glyph.Density = SampleCell(pixels, width, height, 0, 0, 1, 1, inverted, glyph.Ink, coverage);
+            glyph.Density = SampleCell(pixels, width, height, 0, 0, 1, 1, false, glyph.Ink, coverage);
             Array.Copy(glyph.Ink, glyph.Shape, glyph.Shape.Length);
             return glyph;
         }

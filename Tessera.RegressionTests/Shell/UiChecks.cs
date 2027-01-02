@@ -146,7 +146,6 @@ internal static class UiChecks
                 !ReferenceEquals(asciiTool, monochromeTool) && !ReferenceEquals(asciiTool, sharpenTool) &&
                 ReferenceEquals(Window.GetWindow(Get<Button>("asciiSaveTextButton")), asciiTool) &&
                 ReferenceEquals(Window.GetWindow(Get<Button>("asciiRenderButton")), asciiTool) &&
-                Get<CheckBox>("asciiKeepSourceSizeInput").IsChecked == true &&
                 Get<CheckBox>("asciiInvertSourceInput").IsChecked == false &&
                 Get<CheckBox>("asciiInvertRenderInput").IsChecked == false &&
                 Get<ComboBox>("asciiRampPresetInput").Items.Count == 5 &&

@@ -95,6 +95,7 @@ public partial class MainWindow
         AddNavigation(materialsToolsMenu, "rebuildMaterialMapsMenuItem", Localization.Text("RebuildMapsFromTheCurrentVersionAction"), RebuildMaterialMapsAsync);
         AddTool(materialsToolsMenu, "inspectTilesMenuItem", Localization.Text("TileAtlasAction"), TileAtlasPage.ToolKey);
         AddTool(experimentalToolsMenu, "silhouetteVolumeMenuItem", Localization.Text("SilhouetteVolumeTitle"), SilhouetteVolumeTool.ToolKey);
+        AddTool(experimentalToolsMenu, "presetBlendMenuItem", Localization.Text("PresetBlendTitle"), EditorTools.PresetBlendToolKey);
         foreach (var menu in _toolMenus) _imageCommands.AddRange(NavigationDescendants(menu));
         _imageCommands.Add(macrosMenuItem);
         _imageCommands.Add((MenuItem)FindName("exportIcoMenuItem"));

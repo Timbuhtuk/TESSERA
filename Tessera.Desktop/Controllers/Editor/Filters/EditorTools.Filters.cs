@@ -2,6 +2,7 @@ using System.IO;
 using System.Text;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Media;
 using Microsoft.Win32;
 using Tessera.Core.Imaging;
 using Bitmap = System.Drawing.Bitmap;
@@ -12,8 +13,6 @@ namespace Tessera.Desktop;
 internal sealed partial class EditorTools
 {
     private bool _updatingAsciiRamp;
-
-    internal (int Foreground, int Background) AsciiColors => (_asciiForegroundArgb, _asciiBackgroundArgb);
 
     private int _asciiForegroundArgb = DrawingColor.White.ToArgb();
 
@@ -32,11 +31,23 @@ internal sealed partial class EditorTools
         AutomationProperties.SetName(_editor.sharpenThresholdInput, _editor.sharpenThresholdLabel.Text);
         _editor.sharpenStrengthInput.ValueChanged += (_, _) => { RefreshFilterState(); _editor.Preview.ScheduleLiveToolPreviews(); };
         _editor.sharpenThresholdInput.ValueChanged += (_, _) => _editor.Preview.ScheduleLiveToolPreviews();
+        _editor.asciiActions.SizeChanged += (_, e) => _editor.asciiActions.Columns = e.NewSize.Width < 350 ? 1 : 2;
         _editor.asciiSaveTextButton.Click += (_, _) => SaveAsciiText();
         _editor.asciiRenderButton.Click += (_, _) => RenderAsciiImage();
         _editor.asciiRampPresetInput.SelectionChanged += (_, _) => ApplyAsciiRampPreset();
-        _editor.asciiCharactersInput.TextChanged += (_, _) => MarkAsciiRampCustom();
-        _editor.asciiDescription.Text = Localization.Text("CellDensityAndShapeSelectCharacters");
+        _editor.asciiCharactersInput.TextChanged += (_, _) =>
+        {
+            MarkAsciiRampCustom();
+            _editor.asciiRamp.SetCharacters(_editor.asciiCharactersInput.Text);
+            RefreshAsciiState();
+        };
+        _editor.asciiRamp.ChooseColor += ChooseCharacterColor;
+        _editor.asciiRamp.ColorsChanged += _editor.Preview.ScheduleLiveToolPreviews;
+        _editor.asciiRamp.ThresholdChanged += _editor.Preview.ScheduleLiveToolPreviews;
+        _editor.asciiManualInput.Checked += (_, _) => _editor.asciiManualControls.Visibility = Visibility.Visible;
+        _editor.asciiManualInput.Unchecked += (_, _) => _editor.asciiManualControls.Visibility = Visibility.Collapsed;
+        _editor.asciiResetRamp.Click += (_, _) => _editor.asciiRamp.ResetLevels();
+        _editor.asciiColumnsInput.ValueChanged += (_, _) => RefreshAsciiState();
         _editor.asciiColumnsLabel.Text = Localization.Text("Width0Auto");
         _editor.asciiColumnsInput.ToolTip = Localization.Text("CharactersPerLine");
         _editor.asciiColorModeLabel.Text = Localization.Text("CharacterColor");
@@ -47,9 +58,7 @@ internal sealed partial class EditorTools
         _editor.asciiForegroundButton.Click += (_, _) => ChooseAsciiColor(foreground: true);
         _editor.asciiBackgroundButton.Click += (_, _) => ChooseAsciiColor(foreground: false);
         UpdateAsciiColorControls();
-        _editor.asciiKeepSourceSizeInput.ToolTip = Localization.Text("PreservesSourceImageDimensions");
-        _editor.asciiInvertSourceInput.ToolTip = Localization.Text("InvertsBrightnessBeforeSelectingCharacters");
-        _editor.asciiInvertRenderInput.ToolTip = Localization.Text("SwapsCharacterAndBackgroundColorsIn");
+        _editor.asciiRamp.SetCharacters(_editor.asciiCharactersInput.Text);
         _editor.asciiDitherInput.Content = Localization.Text("OrderedDithering");
         _editor.asciiDitherInput.ToolTip = Localization.Text("MixesNeighboringGlyphDensitiesForSmoother");
         ApplyAsciiRampPreset();
@@ -59,12 +68,15 @@ internal sealed partial class EditorTools
     private void UpdateAsciiColorControls()
     {
         if (_editor.asciiColorModeInput is null) return;
-        _editor.asciiForegroundButton.IsEnabled = _editor.asciiColorModeInput.SelectedIndex == (int)AsciiColorMode.Custom;
-        _editor.asciiBackgroundButton.IsEnabled = _editor.asciiColorModeInput.SelectedIndex != (int)AsciiColorMode.Monochrome;
+        var mode = (AsciiColorMode)_editor.asciiColorModeInput.SelectedIndex;
+        _editor.asciiForegroundButton.Visibility = mode == AsciiColorMode.Custom ? Visibility.Visible : Visibility.Collapsed;
+        _editor.asciiBackgroundButton.Visibility = mode == AsciiColorMode.Monochrome ? Visibility.Collapsed : Visibility.Visible;
+        _editor.asciiRamp.SetDefaultColor(mode == AsciiColorMode.Source ? Localization.Text("AsciiAutoColor") :
+            PaletteColorEntry.FormatHex(mode == AsciiColorMode.Custom ? DrawingColor.FromArgb(_asciiForegroundArgb) : DrawingColor.White));
         _editor.asciiForegroundButton.Content = Localization.Text("CharacterColor") + ": " +
             PaletteColorEntry.FormatHex(DrawingColor.FromArgb(_asciiForegroundArgb));
-        _editor.asciiBackgroundButton.Content = Localization.Text("BackgroundColor") + ": " +
-            PaletteColorEntry.FormatHex(DrawingColor.FromArgb(_asciiBackgroundArgb));
+        var background = DrawingColor.FromArgb(_asciiBackgroundArgb);
+        _editor.asciiBackgroundSwatch.Background = new SolidColorBrush(Color.FromArgb(background.A, background.R, background.G, background.B));
     }
 
     private void ChooseAsciiColor(bool foreground)
@@ -105,9 +117,9 @@ internal sealed partial class EditorTools
         bool enabled = !_editor._processing && basis is not null;
         _editor.monochromeButton.IsEnabled = enabled;
         _editor.sharpenButton.IsEnabled = enabled && _editor.sharpenStrengthInput.Value > 0;
-        _editor.asciiSaveTextButton.IsEnabled = enabled;
-        _editor.asciiRenderButton.IsEnabled = enabled;
+        RefreshAsciiState();
         RefreshChannelAdjustmentState();
+        RefreshPresetBlendState();
     }
 
     private async void ApplyMonochrome()
@@ -196,8 +208,7 @@ internal sealed partial class EditorTools
 
     private async void SaveAsciiText()
     {
-        Bitmap? basis = GetFilterBasis();
-        if (_editor._processing || basis is null) return;
+        if (_editor._processing || GetAsciiInput() is null) return;
         var dialog = new SaveFileDialog
         {
             Title = Localization.Text("SaveAsciiAsText"),
@@ -215,28 +226,21 @@ internal sealed partial class EditorTools
 
     private async Task SaveAsciiTextAsync(string path)
     {
-        Bitmap? basis = GetFilterBasis();
-        if (_editor._processing || basis is null) return;
+        if (_editor._processing || GetAsciiInput() is not { } basis) return;
         string output = Path.GetFullPath(path);
         if (!string.Equals(Path.GetExtension(output), ".txt", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException(Localization.Text("SaveAsciiTextInATXT"));
         Host.EnsureExportPathAllowed(output);
-        string characters = _editor.asciiCharactersInput.Text;
-        bool keepSourceSize = _editor.asciiKeepSourceSizeInput.IsChecked == true;
-        bool invertSource = _editor.asciiInvertSourceInput.IsChecked == true;
-        bool dither = _editor.asciiDitherInput.IsChecked == true;
-        int columns = _editor.asciiColumnsInput.Value;
-        using var input = (Bitmap)basis.Clone();
+        var ascii = CaptureAsciiSettings();
+        var cached = _editor.ProcessingBasis == 1 && _renderedGrid is { } grid &&
+            ReferenceEquals(grid.Result, _editor._downscaledResult) && grid.Settings == System.Text.Json.JsonSerializer.Serialize(ascii)
+            ? grid.Text : null;
         _editor.SetProcessingState(true);
         Host.statusLabel.Text = Localization.Text("SavingAsciiTextAction");
         try
         {
-            string text = await Task.Run(() => columns > 0
-                ? ImageFilters.ToAsciiAtColumns(input, keepSourceSize ? Math.Min(columns, input.Width) : columns,
-                    characters, invertSource, dither, progress: Host.CurrentProcessingProgress)
-                : keepSourceSize
-                ? ImageFilters.ToAscii(input, characters, invertSource, dither, progress: Host.CurrentProcessingProgress)
-                : ImageFilters.ToAscii(input, input.Width, characters, invertSource, dither, progress: Host.CurrentProcessingProgress));
+            using var input = cached is null ? basis.Open() : null;
+            string text = cached ?? await Task.Run(() => ImageFilters.ToAscii(input!, ascii, Host.CurrentProcessingProgress));
             string temporary = Path.Combine(Path.GetDirectoryName(output)!, $".{Path.GetFileName(output)}.{Guid.NewGuid():N}.tmp");
             try
             {
@@ -252,30 +256,20 @@ internal sealed partial class EditorTools
 
     private async void RenderAsciiImage()
     {
-        Bitmap? basis = GetFilterBasis();
-        if (_editor._processing || basis is null || _editor._activeSource is null) return;
-        string characters = _editor.asciiCharactersInput.Text;
-        bool keepSourceSize = _editor.asciiKeepSourceSizeInput.IsChecked == true;
-        bool invertSource = _editor.asciiInvertSourceInput.IsChecked == true;
-        bool invertRender = _editor.asciiInvertRenderInput.IsChecked == true;
-        bool dither = _editor.asciiDitherInput.IsChecked == true;
-        AsciiColorMode colorMode = (AsciiColorMode)_editor.asciiColorModeInput.SelectedIndex;
-        int foregroundArgb = _asciiForegroundArgb, backgroundArgb = _asciiBackgroundArgb;
-        int columns = _editor.asciiColumnsInput.Value;
-        bool useResult = ReferenceEquals(basis, _editor._downscaledResult);
-        var document = _editor._activeSource;
-        Guid? parentId = useResult ? document.SelectedGeneration?.Id : null;
+        if (_editor._processing || GetAsciiInput() is not { } basis || _editor._activeSource is not { } document) return;
+        var ascii = CaptureAsciiSettings();
         var settings = CaptureSettings();
-        using var input = (Bitmap)basis.Clone();
         _editor.asciiLivePreviewInput.IsChecked = false;
         _editor.SetProcessingState(true);
         Host.statusLabel.Text = Localization.Text("RenderingAsciiImageAction");
+        _editor.Preview.SetPreviewActivity("RenderingAsciiImageAction");
         try
         {
+            using var input = basis.Open();
             var created = await Task.Run(() =>
             {
-                using var output = ImageFilters.RenderAscii(input, keepSourceSize, characters, invertSource, invertRender,
-                    colorMode, foregroundArgb, backgroundArgb, columns, dither, Host.CurrentProcessingProgress, ImageFilters.DefaultAsciiFontSize);
+                var layout = ImageFilters.GetAsciiLayout(input.Size, ascii);
+                using var output = ImageFilters.RenderAscii(input, ascii, out string text, Host.CurrentProcessingProgress);
                 var generation = Host._library.SaveGeneration(document, output, null, new GenerationEntry
                 {
                     Settings = settings,
@@ -284,29 +278,19 @@ internal sealed partial class EditorTools
                     AppliedRecipe = HistoryRecipes.Single(new ProcessingStep
                     {
                         OperationId = ProcessingOperations.Ascii,
-                        Ascii = new AsciiSettings
-                        {
-                            FontSize = ImageFilters.DefaultAsciiFontSize,
-                            Characters = characters,
-                            KeepSourceSize = keepSourceSize,
-                            InvertSource = invertSource,
-                            InvertColors = invertRender,
-                            ColorMode = colorMode,
-                            ForegroundArgb = foregroundArgb,
-                            BackgroundArgb = backgroundArgb,
-                            Columns = columns,
-                            Dither = dither
-                        }
+                        Ascii = ascii
                     }),
-                    ParentGenerationId = parentId,
+                    ParentGenerationId = basis.Stage?.Id,
                     PreservesTransparency = false,
                     Caption = $"ASCII · {output.Width} × {output.Height}",
                     Log = Localization.Format("AsciiPxColorWidthInvertSourceFormat",
-                        output.Width, output.Height, colorMode, columns == 0 ? Localization.Text("Auto") : columns.ToString(), invertSource, invertRender)
+                        output.Width, output.Height, ascii.ColorMode, layout.Columns, ascii.InvertSource, ascii.InvertColors)
                 });
-                return generation;
+                return (Generation: generation, Text: text);
             });
-            if (!_editor.History.CommitGeneration(document, created)) return;
+            if (!_editor.History.CommitGeneration(document, created.Generation)) return;
+            if (_editor._downscaledResult is { } result && document.SelectedGeneration == created.Generation && _editor._activeSource == document)
+                _renderedGrid = (result, System.Text.Json.JsonSerializer.Serialize(ascii), created.Text);
             Host.Notify(Localization.Text("AsciiImageSavedToHistory"), NotificationKind.Success);
         }
         catch (Exception ex)
@@ -314,6 +298,10 @@ internal sealed partial class EditorTools
             Host._mainProgress?.Dispose();
             Host.Notify(Localization.Format("CouldNotRenderAsciiFormat", ex.Message), NotificationKind.Error);
         }
-        finally { _editor.SetProcessingState(false); }
+        finally
+        {
+            _editor.Preview.SetPreviewActivity(null);
+            _editor.SetProcessingState(false);
+        }
     }
 }

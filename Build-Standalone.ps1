@@ -36,6 +36,7 @@ try {
         Invoke-Dotnet run --project Tessera.RegressionTests -c Release --no-build -- --release-notes --tool-improvements --history-macros --navigation --workspace --localization --ui --invariants
         Invoke-Dotnet run --project Tessera.RegressionTests -c Release --no-build -- --unreal-sync
         Invoke-Dotnet run --project Tessera.RegressionTests -c Release --no-build -- --silhouette-volume
+        Invoke-Dotnet run --project Tessera.RegressionTests -c Release --no-build -- --preset-blend
         Invoke-Dotnet run --project Tessera.Cli.Tests -c Release --no-build
         & $python (Join-Path $projectRoot 'tests/UnrealProjectChecks.py')
         if ($LASTEXITCODE -ne 0) { throw 'Unreal project mutation checks failed' }
@@ -101,10 +102,14 @@ Saved macros can also be listed and applied through the CLI and chat skill.
 
 Filters offers monochrome conversion, Sharpen and ASCII art. Sharpen uses strength
 0-200% and threshold 0-64, with live preview, saved history and macro replay.
- Save ASCII as UTF-8 TXT
-or render an opaque black-and-white image into the history. Choose a preset
-character set or enter your own. Keep the input size or use one character
-per pixel for a larger image. Input and render inversion are independent.
+ASCII exports the same character grid as UTF-8 TXT and as a PNG in the result
+history. Use the character presets or set brightness thresholds and colors.
+Set the number of columns or use automatic sizing. Compare the preview with
+the original or a previous stage. Input and render inversion are independent.
+
+Experimental > Make it pretty adjusts sharpness, reduction, and output
+colors. Blend Connectivity with Median Cut in the palette settings.
+Apply saves the result and settings for macro replay.
 
 Open Aseprite conversion from Tools, or choose File > Import Aseprite to select
 files directly. Drop multiple files to prepare sprite sheets automatically;

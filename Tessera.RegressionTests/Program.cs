@@ -17,6 +17,13 @@ if (args is ["--silhouette-volume"])
     catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
 }
 
+if (args is ["--preset-blend"])
+{
+    if (useBackgroundDesktop) return RunOnBackgroundDesktop();
+    try { PresetBlendChecks.Run(); Console.WriteLine("PASS Preset blend preview, color cap, reduction and history replay"); return 0; }
+    catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
+}
+
 if (args is ["--uninstall"])
 {
     try { UninstallChecks.Run(); Console.WriteLine("PASS Tessera uninstall"); return 0; }
@@ -44,6 +51,7 @@ if (args is ["--help"] or ["-h"])
 {
     Console.WriteLine("Tessera.RegressionTests: --progress, --window-chrome, --unreal-sync, --contours, --lenses, --sharpen, --channels, --palette-dock, --result-icons, --ascii-preview, --clipboard, --size-factor, --project-notes, --detail-protection, --local-grid, --updates, --history-macros, --history-edits, --invariants, --ui, --ui-core, --aseprite-ui, --alpha, --material-maps, --settings, --release-notes, --tool-improvements, --moodboard, --tiles, --info, --workspace, --localization, --navigation, --benchmark [--holdout | --fresh]");
     Console.WriteLine("--silhouette-volume checks the silhouette preview and result history in the editor.");
+    Console.WriteLine("--preset-blend checks the experimental preset blend in the editor.");
     Console.WriteLine("Put --background before the suite flags to run WPF checks on a separate Windows desktop. Native mouse capture requires an interactive run.");
     Console.WriteLine("Compare with a known reference: --evaluate actual.png reference.png --cell-size 8");
     Console.WriteLine("No arguments: evaluator checks, invariants and development benchmark. Exit: 0 pass, 1 fail, 2 usage.");
